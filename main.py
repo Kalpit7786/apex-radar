@@ -264,10 +264,38 @@ async def search_clans(q: str = Query(..., min_length=2)):
                 return {"items": []}
             clans = [r.json()]
         else:
-            r = await client.get(f"{API_BASE}/clans", params={"name": query, "limit": 15}, headers=api_headers())
-            if r.status_code != 200:
-                return {"items": []}
-            clans = r.json().get("items") or []
+            clans_by_tag = {}
+            r_active = await client.get(
+                f"{API_BASE}/clans",
+                params={"name": query, "minMembers": 5, "limit": 50},
+                headers=api_headers(),
+            )
+            if r_active.status_code == 200:
+                for c in r_active.json().get("items") or []:
+                    if c.get("tag"):
+                        clans_by_tag[c["tag"]] = c
+
+            if len(clans_by_tag) < 15:
+                r_all = await client.get(
+                    f"{API_BASE}/clans",
+                    params={"name": query, "limit": 30},
+                    headers=api_headers(),
+                )
+                if r_all.status_code == 200:
+                    for c in r_all.json().get("items") or []:
+                        if c.get("tag") and c["tag"] not in clans_by_tag:
+                            clans_by_tag[c["tag"]] = c
+
+            q_lower = query.lower()
+            clans = sorted(
+                clans_by_tag.values(),
+                key=lambda c: (
+                    (c.get("name") or "").strip().lower() == q_lower,
+                    c.get("clanLevel", 0),
+                    c.get("members", 0),
+                ),
+                reverse=True,
+            )[:25]
 
     return {
         "items": [
