@@ -1,0 +1,1785 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>APEX RADAR — Ranked Bracket Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['Space Grotesk', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'monospace'],
+      }
+    }
+  }
+}
+</script>
+<style>
+body {
+  background-color: #06080f;
+  background-image:
+    radial-gradient(ellipse 80% 45% at 15% -5%, rgba(245, 158, 11, 0.11), transparent 60%),
+    radial-gradient(ellipse 65% 40% at 85% 0%, rgba(139, 92, 246, 0.11), transparent 60%);
+  background-attachment: fixed;
+}
+.glass-card {
+  background: rgba(13, 18, 30, 0.72);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.spotlight-hero {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(15, 23, 42, 0.85) 55%, rgba(139, 92, 246, 0.08) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(251, 191, 36, 0.15);
+}
+.holder-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(20, 28, 46, 0.88) 0%, rgba(10, 15, 26, 0.92) 100%);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.holder-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.holder-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+}
+.holder-rank::before { background: linear-gradient(90deg, #34d399, #10b981); }
+.holder-trophies::before { background: linear-gradient(90deg, #fbbf24, #f59e0b); }
+.holder-attacks::before { background: linear-gradient(90deg, #38bdf8, #3b82f6); }
+.holder-eos::before { background: linear-gradient(90deg, #c084fc, #8b5cf6); }
+.holder-eos {
+  border-color: rgba(168, 85, 247, 0.32);
+  box-shadow: 0 12px 30px rgba(88, 28, 135, 0.22), inset 0 1px 0 rgba(216, 180, 254, 0.12);
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(245, 158, 11, 0.5); }
+
+@keyframes clashLeft {
+  0%, 100% { transform: rotate(0deg) translate(0, 0); }
+  35% { transform: rotate(-18deg) translate(-2px, -1px); }
+  50% { transform: rotate(10deg) translate(1.5px, 0.5px); }
+  65% { transform: rotate(-6deg) translate(-0.5px, 0); }
+}
+@keyframes clashRight {
+  0%, 100% { transform: rotate(0deg) translate(0, 0); }
+  35% { transform: rotate(18deg) translate(2px, -1px); }
+  50% { transform: rotate(-10deg) translate(-1.5px, 0.5px); }
+  65% { transform: rotate(6deg) translate(0.5px, 0); }
+}
+@keyframes clashSpark {
+  0%, 42%, 68%, 100% { opacity: 0; transform: scale(0.4); }
+  50% { opacity: 1; transform: scale(1.25); }
+}
+.sword-left { transform-origin: 12px 12px; animation: clashLeft 1.15s ease-in-out infinite; }
+.sword-right { transform-origin: 12px 12px; animation: clashRight 1.15s ease-in-out infinite; }
+.clash-spark { transform-origin: 12px 12px; animation: clashSpark 1.15s ease-in-out infinite; }
+</style>
+</head>
+<body class="text-slate-100 min-h-screen font-sans antialiased selection:bg-amber-500/30 selection:text-amber-200">
+<div class="max-w-[1400px] mx-auto px-4 sm:px-6 py-5">
+
+<header class="glass-card relative z-40 rounded-2xl px-5 py-3.5 mb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+  <div class="flex items-center gap-3">
+    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 via-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20 shrink-0">
+      <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 2 19 21 12 17 5 21 12 2"></polygon>
+      </svg>
+    </div>
+    <div>
+      <div class="flex items-center gap-2">
+        <h1 class="font-display text-xl font-bold tracking-tight text-white">APEX <span class="text-amber-400">RADAR</span></h1>
+        <span class="text-[10px] font-mono uppercase tracking-widest px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-slate-400">v3</span>
+      </div>
+      <p class="text-xs text-slate-400">Live 100-Player Bracket Intelligence & EOS Predictor</p>
+    </div>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-2">
+    <form id="searchForm" class="relative flex items-center gap-1.5">
+      <div class="relative">
+        <input
+          id="tagInput"
+          type="text"
+          autocomplete="off"
+          placeholder="Player name or #Tag..."
+          class="bg-slate-950/80 border border-white/10 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-amber-400/70 focus:ring-2 focus:ring-amber-500/15 w-52 transition placeholder:text-slate-500"
+          required
+        />
+        <div id="searchDropdown" class="hidden absolute left-0 right-0 mt-1.5 bg-[#0d121e] border border-white/15 rounded-xl shadow-2xl z-[999] max-h-72 overflow-y-auto divide-y divide-white/10"></div>
+      </div>
+      <button type="submit" class="bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-semibold px-4 py-2 rounded-xl text-sm shadow-lg shadow-amber-500/15 transition">
+        Track
+      </button>
+    </form>
+
+    <div class="h-6 w-px bg-white/10 hidden sm:block mx-0.5"></div>
+
+    <button type="button" id="clanPickerBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 px-3 py-2 rounded-xl text-xs font-medium transition">
+      Clan Picker
+    </button>
+    <button type="button" id="refreshBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 px-3 py-2 rounded-xl text-xs font-medium transition">
+      Refresh
+    </button>
+    <button type="button" id="notifyBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 px-3 py-2 rounded-xl text-xs font-medium transition">
+      Alerts: Off
+    </button>
+    <button type="button" id="soundBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 px-3 py-2 rounded-xl text-xs font-medium transition">
+      Sound: Off
+    </button>
+    <button type="button" id="pollBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 px-3 py-2 rounded-xl text-xs font-mono transition min-w-[88px]">
+      Live: <span id="countdown" class="text-emerald-400">10</span>s
+    </button>
+  </div>
+</header>
+
+<div id="bookmarkBar" class="flex flex-wrap items-center gap-2 mb-4 px-1 text-xs">
+  <span class="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Pinned</span>
+  <div id="bookmarkList" class="flex flex-wrap items-center gap-1.5"></div>
+  <button type="button" id="saveBookmarkBtn" class="hidden ml-auto bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 px-3 py-1 rounded-lg font-medium transition">
+    &#9734; Pin Account
+  </button>
+</div>
+
+<div id="statusBanner" class="hidden mb-4 p-3.5 rounded-xl text-sm border backdrop-blur-md"></div>
+
+<section id="spotlight" class="hidden grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-3.5 mb-3.5">
+  <div class="sm:col-span-2 spotlight-hero rounded-2xl p-4 flex items-center gap-3.5">
+    <div class="w-14 h-14 rounded-2xl bg-slate-950/75 border border-amber-400/25 p-2 flex items-center justify-center shrink-0 shadow-inner">
+      <img id="spIcon" src="" alt="" class="w-11 h-11 object-contain hidden" />
+    </div>
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center justify-between gap-2">
+        <span id="spTier" class="text-[11px] font-bold uppercase tracking-widest text-amber-400 truncate"></span>
+        <span id="spZone" class="text-[10px] px-2.5 py-0.5 rounded-full font-bold tracking-wider shrink-0"></span>
+      </div>
+      <h2 id="spName" class="font-display text-2xl font-bold mt-0.5 truncate text-white leading-tight"></h2>
+      <p id="spMeta" class="text-xs text-slate-300/80 truncate mt-0.5"></p>
+    </div>
+  </div>
+
+  <div class="holder-card holder-rank rounded-2xl p-4 flex flex-col justify-between min-h-[118px]">
+    <div class="flex items-center justify-between">
+      <p class="text-[11px] uppercase tracking-widest text-emerald-300/80 font-semibold">Group Rank</p>
+      <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">BRACKET</span>
+    </div>
+    <p id="spRank" class="font-display text-[30px] font-extrabold text-white tracking-tight leading-none my-1.5">-</p>
+    <p id="spThreats" class="text-[11px] font-medium truncate px-2 py-1 rounded-lg bg-white/[0.04] border border-white/[0.06]">-</p>
+  </div>
+
+  <div class="holder-card holder-trophies rounded-2xl p-4 flex flex-col justify-between min-h-[118px]">
+    <div class="flex items-center justify-between">
+      <p class="text-[11px] uppercase tracking-widest text-amber-300/85 font-semibold">League Trophies</p>
+      <span class="text-xs">&#127942;</span>
+    </div>
+    <p id="spTrophies" class="font-display text-[30px] font-extrabold text-amber-400 tracking-tight leading-none my-1.5">-</p>
+    <p id="spOffDef" class="text-[11px] text-slate-200 font-mono font-medium truncate px-2 py-1 rounded-lg bg-white/[0.04] border border-white/[0.06]">Scanning Off/Def...</p>
+  </div>
+
+  <div class="holder-card holder-attacks rounded-2xl p-4 flex flex-col justify-between min-h-[118px]">
+    <div class="flex items-center justify-between">
+      <p class="text-[11px] uppercase tracking-widest text-sky-300/85 font-semibold">Attacks Used</p>
+      <span class="text-xs">&#9876;&#65039;</span>
+    </div>
+    <p id="spAttacks" class="font-display text-[30px] font-extrabold text-white tracking-tight leading-none my-1.5">-</p>
+    <p id="spDefenses" class="text-[11px] text-slate-300 font-medium truncate px-2 py-1 rounded-lg bg-white/[0.04] border border-white/[0.06]">-</p>
+  </div>
+
+  <div class="holder-card holder-eos rounded-2xl p-4 flex flex-col justify-between min-h-[118px]">
+    <div class="flex items-center justify-between">
+      <p class="text-[11px] uppercase tracking-widest text-violet-300 font-semibold">EOS Prediction</p>
+      <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-200 border border-violet-400/25">FORECAST</span>
+    </div>
+    <p id="spEos" class="font-display text-[30px] font-extrabold text-violet-300 tracking-tight leading-none my-1.5">-</p>
+    <p id="spEosMeta" class="text-[11px] text-violet-200/80 font-mono truncate px-2 py-1 rounded-lg bg-violet-500/10 border border-violet-400/15">Max Pot: -</p>
+  </div>
+</section>
+
+<section id="perfStrip" class="hidden grid-cols-2 md:grid-cols-6 gap-2.5 mb-5 text-xs">
+  <div class="glass-card rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+    <span class="text-slate-400">Avg Atk Stars</span>
+    <span id="pfAtkStars" class="font-mono font-semibold text-amber-300">-</span>
+  </div>
+  <div class="glass-card rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+    <span class="text-slate-400">Avg Atk Dest.</span>
+    <span id="pfAtkDest" class="font-mono font-semibold text-white">-</span>
+  </div>
+  <div class="glass-card rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+    <span class="text-slate-400">Avg Atk &#127942;</span>
+    <span id="pfAtkTrophies" class="font-mono font-semibold text-emerald-400">-</span>
+  </div>
+  <div class="glass-card rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+    <span class="text-slate-400">Avg Def Stars</span>
+    <span id="pfDefStars" class="font-mono font-semibold text-rose-300">-</span>
+  </div>
+  <div class="glass-card rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+    <span class="text-slate-400">Avg Def Dest.</span>
+    <span id="pfDefDest" class="font-mono font-semibold text-white">-</span>
+  </div>
+  <div class="glass-card rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+    <span class="text-slate-400">Avg Def &#127942;</span>
+    <span id="pfDefTrophies" class="font-mono font-semibold text-sky-400">-</span>
+  </div>
+</section>
+
+<div id="mainContent" class="hidden grid-cols-1 lg:grid-cols-3 gap-5">
+  <div class="lg:col-span-2 glass-card rounded-2xl overflow-hidden flex flex-col">
+    <div class="flex flex-wrap items-center justify-between gap-2.5 p-4 border-b border-white/[0.06]">
+      <div class="flex items-center gap-2">
+        <div class="inline-flex bg-slate-950/70 p-0.5 rounded-lg border border-white/[0.06] gap-0.5 text-xs"><button type="button" id="viewBracketBtn" class="bg-amber-500 text-slate-950 font-bold px-2.5 py-1 rounded-md transition">Bracket</button><button type="button" id="viewHistoryBtn" class="text-slate-400 hover:text-white font-semibold px-2.5 py-1 rounded-md transition">10W History</button></div>
+        <span id="liveCountBadge" class="text-[11px] bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 px-2 py-0.5 rounded-full font-medium">0 live</span>
+        <button id="analyticsStatusBtn" type="button" class="text-[11px] bg-violet-500/15 border border-violet-500/30 text-violet-300 hover:bg-violet-500/25 px-2.5 py-0.5 rounded-full font-medium transition">
+          Scanning Off/Def & EOS...
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <input
+          id="tableSearch"
+          type="text"
+          placeholder="Filter name/clan..."
+          class="bg-slate-950/80 border border-white/10 rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-amber-400/70 w-32 placeholder:text-slate-500"
+        />
+        <div class="inline-flex bg-slate-950/70 p-0.5 rounded-lg border border-white/[0.06] gap-0.5">
+          <button type="button" data-filter="all" class="filter-btn bg-amber-500 text-slate-950 font-semibold px-2.5 py-1 rounded-md transition">All</button>
+          <button type="button" data-filter="live" class="filter-btn text-slate-400 hover:text-white px-2.5 py-1 rounded-md transition">Live</button>
+          <button type="button" data-filter="threats" class="filter-btn text-slate-400 hover:text-white px-2.5 py-1 rounded-md transition">Threats</button>
+          <button type="button" data-filter="near" class="filter-btn text-slate-400 hover:text-white px-2.5 py-1 rounded-md transition">Near Me</button>
+          <button type="button" data-filter="left" class="filter-btn text-slate-400 hover:text-white px-2.5 py-1 rounded-md transition">Atk Left</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-slate-950/40 border-b border-white/[0.06] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="text-slate-500 font-medium mr-1">Rank By:</span>
+        <div class="inline-flex bg-slate-950/70 p-0.5 rounded-lg border border-white/[0.06] gap-0.5">
+          <button type="button" data-sort="total" class="sort-btn bg-amber-500 text-slate-950 font-semibold px-2.5 py-1 rounded-md transition">Total &#127942;</button>
+          <button type="button" data-sort="offense" class="sort-btn text-slate-400 hover:text-white px-2.5 py-1 rounded-md transition">Offense &#9876;&#65039;</button>
+          <button type="button" data-sort="defense" class="sort-btn text-slate-400 hover:text-white px-2.5 py-1 rounded-md transition">Defense &#128737;&#65039;</button>
+          <button type="button" data-sort="eos" class="sort-btn text-slate-400 hover:text-white px-2.5 py-1 rounded-md transition">EOS Pred. &#128302;</button>
+        </div>
+      </div>
+      <span class="text-[11px] text-slate-500">Click any row to inspect rival</span>
+    </div>
+
+    <div id="historyPanel" class="hidden p-4 space-y-4 max-h-[680px] overflow-y-auto">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="historyCountBadge" class="text-xs font-mono text-amber-300">Loading 10W archive...</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="openImportBtn" class="bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-300 px-2.5 py-1 rounded-lg text-xs font-semibold transition">
+                + Import from ClashSpot
+              </button>
+              <button type="button" id="openManualAddBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 px-2.5 py-1 rounded-lg text-xs font-medium transition">
+                + Add Week
+              </button>
+              <button type="button" id="refreshHistoryBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 px-2.5 py-1 rounded-lg text-xs transition">
+                Sync
+              </button>
+            </div>
+          </div>
+          <div id="historySummary" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs"></div>
+          <div class="overflow-x-auto rounded-xl border border-white/[0.06]">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-[#0a0f1c] text-slate-400 text-[10px] uppercase tracking-wider border-b border-white/[0.06]">
+                <tr>
+                  <th class="py-2.5 px-3">Season</th>
+                  <th class="py-2.5 px-3">Tier / Rank</th>
+                  <th class="py-2.5 px-3">Total &#127942;</th>
+                  <th class="py-2.5 px-3">Off / Def &#127942;</th>
+                  <th class="py-2.5 px-3">Offense (&#9733; / % / 3&#9733;)</th>
+                  <th class="py-2.5 px-3">Defense (&#9733; / %)</th>
+                  <th class="py-2.5 px-2 w-7"></th>
+                </tr>
+              </thead>
+              <tbody id="historyBody" class="divide-y divide-white/[0.04]"></tbody>
+            </table>
+          </div>
+          <p class="text-[11px] text-slate-500">Auto-archives every new ranked week in <span class="font-mono text-slate-400">history_db.json</span>. Use <strong class="text-amber-300">+ Import from ClashSpot</strong> to backfill older weeks anytime.</p>
+        </div>
+        <div id="bracketTableWrap" class="overflow-x-auto max-h-[680px] overflow-y-auto">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-[#0a0f1c]/95 backdrop-blur-md text-slate-400 text-[11px] uppercase tracking-wider sticky top-0 z-10 border-b border-white/[0.06]">
+          <tr>
+            <th class="py-3 px-3.5">#</th>
+            <th class="py-3 px-3">Player</th>
+            <th class="py-3 px-3">Total</th>
+            <th class="py-3 px-3">Off / Def &#127942;</th>
+            <th class="py-3 px-3">Progress</th>
+            <th class="py-3 px-3">EOS Pred.</th>
+            <th class="py-3 px-3">Status</th>
+          </tr>
+        </thead>
+        <tbody id="rosterBody" class="divide-y divide-white/[0.04]"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="space-y-5">
+    <div id="liveActivityCard" class="glass-card rounded-2xl p-4">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <h3 class="font-display font-bold text-sm tracking-wide flex items-center gap-2 text-white">
+          <span class="relative flex h-2.5 w-2.5">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
+          </span>
+          LIVE ACTIVITY
+        </h3>
+        <div class="flex items-center gap-1.5">
+          <span id="lastUpdated" class="text-[11px] font-mono text-slate-500 mr-1">Connecting...</span>
+          <button type="button" id="expandLiveBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white px-2 py-0.5 rounded-md text-[11px] font-medium transition">
+            Expand
+          </button>
+          <button type="button" id="popLiveBtn" class="bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-300 px-2 py-0.5 rounded-md text-[11px] font-medium transition">
+            Pop Out
+          </button>
+        </div>
+      </div>
+      <div id="liveFeed" class="space-y-2 max-h-60 overflow-y-auto text-xs pr-1 transition-all duration-200">
+        <p class="text-slate-500">Baseline captured. Watching for live battles every 10s...</p>
+      </div>
+    </div>
+
+    <div class="glass-card rounded-2xl p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-display font-bold text-sm tracking-wide text-white">BATTLE LOGS</h3>
+        <div class="inline-flex bg-slate-950/70 p-0.5 rounded-lg border border-white/[0.06] gap-0.5 text-xs">
+          <button type="button" id="tabAtk" class="bg-amber-500 text-slate-950 font-semibold px-2.5 py-1 rounded-md transition">Attacks</button>
+          <button type="button" id="tabDef" class="text-slate-400 hover:text-white px-2.5 py-1 rounded-md transition">Defenses</button>
+        </div>
+      </div>
+      <div id="battleLogs" class="space-y-2 max-h-[390px] overflow-y-auto text-xs pr-1"></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div id="liveModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+<div class="glass-card rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl border-amber-400/25">
+  <div class="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
+    <div class="flex items-center gap-2.5">
+      <span class="relative flex h-2.5 w-2.5">
+        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+        <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
+      </span>
+      <h3 class="font-display font-bold text-base text-white">LIVE BATTLE RADAR</h3>
+      <span id="modalLiveCount" class="text-[11px] font-mono bg-amber-500/15 border border-amber-400/30 text-amber-300 px-2 py-0.5 rounded-full">0 events</span>
+    </div>
+    <button type="button" id="closeLiveModal" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+  </div>
+  <div id="liveModalBody" class="p-5 space-y-2.5 max-h-[75vh] overflow-y-auto text-xs pr-2"></div>
+</div>
+</div>
+
+<div id="clanModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+<div class="glass-card rounded-2xl w-full max-w-xl overflow-hidden shadow-2xl border-white/15">
+  <div class="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
+    <h3 class="font-display font-bold text-base text-white">Clan Member Picker</h3>
+    <button type="button" id="closeClanModal" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+  </div>
+  <div class="p-5">
+    <form id="clanSearchForm" class="flex gap-2 mb-4">
+      <input id="clanQueryInput" type="text" placeholder="Enter clan name or #ClanTag..." class="flex-1 bg-slate-950/80 border border-white/10 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-amber-400" required />
+      <button type="submit" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold px-4 py-2 rounded-xl text-sm transition">Search</button>
+    </form>
+    <div id="clanResults" class="space-y-2 max-h-80 overflow-y-auto text-sm pr-1">
+      <p class="text-slate-500 text-xs">Search a clan by name or #tag, then pick any member to load their 100-player ranked roster.</p>
+    </div>
+  </div>
+</div>
+</div>
+
+<div id="rivalModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+<div class="glass-card rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl border-white/15">
+  <div class="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
+    <div>
+      <h3 id="rvName" class="font-display font-bold text-base text-white">Inspecting Rival</h3>
+      <p id="rvSub" class="text-xs text-slate-400"></p>
+    </div>
+    <button type="button" id="closeRivalModal" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+  </div>
+  <div id="rvBody" class="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-xs"></div>
+  <div class="px-5 py-3.5 border-t border-white/[0.08] bg-slate-950/60 flex justify-end gap-2">
+    <button type="button" id="rvTrackBtn" class="bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-semibold px-4 py-2 rounded-xl text-xs transition">
+      Switch Dashboard to This Player
+    </button>
+  </div>
+</div>
+</div>
+
+<script>
+window.onerror = function(msg, src, line, col) {
+  const b = document.getElementById("statusBanner");
+  if (b) { b.textContent = `JS Error (line ${line}:${col}): ${msg}`; b.className = "mb-4 p-3.5 rounded-xl text-sm border bg-rose-950/80 border-rose-500 text-rose-200"; b.classList.remove("hidden"); }
+};
+
+let currentTag = "";
+let currentFilter = "all";
+let currentSort = "total";
+let currentLogTab = "attack";
+let lastPayload = null;
+let analyticsMap = {};
+let analyticsGroupKey = "";
+let analyticsLoading = false;
+let pollSeconds = 10;
+let pollPaused = false;
+let timerId = null;
+let liveExpanded = false;
+
+let alertMode = localStorage.getItem("project_alert_mode") || "off";
+let seenEvents = new Set();
+let baselineLoaded = false;
+let searchDebounce = null;
+let lastSearchResults = [];
+let inspectedTag = "";
+
+const el = (id) => document.getElementById(id);
+
+function esc(str) {
+  return String(str ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function showBanner(msg, isError = false) {
+  const b = el("statusBanner");
+  if (!b) return;
+  b.textContent = msg;
+  b.className = `mb-4 p-3.5 rounded-xl text-sm border backdrop-blur-md ${
+    isError ? "bg-rose-950/60 border-rose-500/40 text-rose-200" : "bg-amber-950/50 border-amber-500/40 text-amber-200"
+  }`;
+  b.classList.remove("hidden");
+}
+
+function hideBanner() {
+  const b = el("statusBanner");
+  if (b) b.classList.add("hidden");
+}
+
+function showSection(id) {
+  const node = el(id);
+  if (!node) return;
+  node.classList.remove("hidden");
+  node.classList.add("grid");
+}
+
+function hideSection(id) {
+  const node = el(id);
+  if (!node) return;
+  node.classList.add("hidden");
+  node.classList.remove("grid");
+}
+
+function timeAgo(unixSec) {
+  const diff = Math.max(0, Math.floor(Date.now() / 1000) - unixSec);
+  if (diff < 60) return `${diff}s ago`;
+  return `${Math.floor(diff / 60)}m ago`;
+}
+
+function formatIsoTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function rankBadgeHtml(rank) {
+  if (rank === 1) return `<span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-amber-400/20 border border-amber-400/50 text-amber-300 font-bold text-xs">1</span>`;
+  if (rank === 2) return `<span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-300/15 border border-slate-300/40 text-slate-200 font-bold text-xs">2</span>`;
+  if (rank === 3) return `<span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-orange-500/20 border border-orange-400/40 text-orange-300 font-bold text-xs">3</span>`;
+  return `<span class="font-mono text-slate-300 pl-1.5">${rank}</span>`;
+}
+
+function clashingSwordsSvg(sizeClass = "w-4 h-4") {
+  return `
+    <svg class="${sizeClass} shrink-0 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <g class="sword-left">
+        <path d="M5 19l4-4" />
+        <path d="M7 17l-2.5-2.5" />
+        <path d="M9 15L19 5l0 3-8 8" />
+      </g>
+      <g class="sword-right">
+        <path d="M19 19l-4-4" />
+        <path d="M17 17l2.5-2.5" />
+        <path d="M15 15L5 5l0 3 8 8" />
+      </g>
+      <circle class="clash-spark" cx="12" cy="12" r="2.2" fill="#fde047" stroke="none" />
+    </svg>
+  `;
+}
+
+function getBookmarks() {
+  try {
+    return JSON.parse(localStorage.getItem("project_saved_accounts") || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function saveBookmarks(list) {
+  localStorage.setItem("project_saved_accounts", JSON.stringify(list));
+  renderBookmarks();
+}
+
+function renderBookmarks() {
+  const list = getBookmarks();
+  const container = el("bookmarkList");
+  if (!container) return;
+  if (!list.length) {
+    container.innerHTML = `<span class="text-slate-600">No pinned accounts yet — click "&#9734; Pin Account" to add one</span>`;
+  } else {
+    container.innerHTML = list
+      .map((b) => {
+        const active = b.tag.toUpperCase() === currentTag.toUpperCase();
+        return `
+          <div class="inline-flex items-center rounded-lg border transition ${active ? "bg-amber-500/20 border-amber-500/50 text-amber-300" : "bg-white/[0.04] border-white/10 text-slate-300 hover:border-white/20"}">
+            <button type="button" data-bm-tag="${esc(b.tag)}" class="bm-load px-2.5 py-1 hover:text-white font-medium">${esc(b.name)}</button>
+            <button type="button" data-bm-del="${esc(b.tag)}" class="bm-del pr-2 pl-1 text-slate-500 hover:text-rose-400" title="Remove">&times;</button>
+          </div>
+        `;
+      })
+      .join("");
+
+    container.querySelectorAll(".bm-load").forEach((btn) => {
+      btn.addEventListener("click", () => selectPlayerTag(btn.dataset.bmTag));
+    });
+    container.querySelectorAll(".bm-del").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = getBookmarks().filter((x) => x.tag !== btn.dataset.bmDel);
+        saveBookmarks(next);
+      });
+    });
+  }
+
+  const tp = lastPayload && lastPayload.targetPlayer;
+  const saveBtn = el("saveBookmarkBtn");
+  if (tp && saveBtn) {
+    saveBtn.classList.remove("hidden");
+    const exists = list.some((x) => x.tag.toUpperCase() === tp.tag.toUpperCase());
+    saveBtn.innerHTML = exists ? "&#9733; Pinned" : "&#9734; Pin Account";
+  }
+}
+
+el("saveBookmarkBtn")?.addEventListener("click", () => {
+  const tp = lastPayload && lastPayload.targetPlayer;
+  if (!tp) return;
+  const list = getBookmarks();
+  const idx = list.findIndex((x) => x.tag.toUpperCase() === tp.tag.toUpperCase());
+  if (idx >= 0) list.splice(idx, 1);
+  else list.push({ tag: tp.tag, name: tp.name });
+  saveBookmarks(list);
+});
+
+function updateAlertButton() {
+  const btn = el("notifyBtn");
+  if (!btn) return;
+  if (alertMode === "promo") {
+    btn.textContent = "Alerts: Promo Race";
+    btn.className = "bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-3 py-2 rounded-xl text-xs font-medium transition";
+  } else if (alertMode === "all") {
+    btn.textContent = "Alerts: All 100";
+    btn.className = "bg-amber-500/15 border border-amber-500/40 text-amber-300 px-3 py-2 rounded-xl text-xs font-medium transition";
+  } else {
+    btn.textContent = "Alerts: Off";
+    btn.className = "bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 px-3 py-2 rounded-xl text-xs font-medium transition";
+  }
+}
+
+el("notifyBtn")?.addEventListener("click", async () => {
+  if (!("Notification" in window)) {
+    showBanner("Your browser does not support desktop notifications.", true);
+    return;
+  }
+  if (alertMode === "off") {
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") {
+      showBanner("Notification permission blocked. Allow notifications for this site in browser settings.", true);
+      return;
+    }
+    alertMode = "promo";
+  } else if (alertMode === "promo") {
+    alertMode = "all";
+  } else {
+    alertMode = "off";
+  }
+  localStorage.setItem("project_alert_mode", alertMode);
+  updateAlertButton();
+});
+
+function handleNotifications(data) {
+  const events = data.liveEvents || [];
+  if (!baselineLoaded) {
+    events.forEach((ev) => seenEvents.add(`${ev.timestamp}_${ev.tag}_${ev.type}`));
+    baselineLoaded = true;
+    return;
+  }
+  const li = data.leagueInfo || {};
+  const tp = data.targetPlayer;
+  const threatTags = new Set((data.roster || []).filter((r) => r.isThreat).map((r) => r.tag));
+
+  events.forEach((ev) => {
+    const key = `${ev.timestamp}_${ev.tag}_${ev.type}`;
+    if (!seenEvents.has(key)) {
+      seenEvents.add(key);
+      if (alertMode === "off" || !("Notification" in window) || Notification.permission !== "granted") return;
+
+      if (alertMode === "promo") {
+        const isTopRace = (ev.rank || 999) <= (li.promoCutoff || 20) + 10;
+        const isSelf = tp && ev.tag === tp.tag;
+        const isThreat = threatTags.has(ev.tag);
+        if (!isTopRace && !isSelf && !isThreat) return;
+      }
+
+      const action = ev.type === "attack" ? "attacked" : "took a defense";
+      const shownDelta = (ev.battleTrophies !== null && ev.battleTrophies !== undefined) ? ev.battleTrophies : ev.delta;
+      const sign = shownDelta > 0 ? "+" : "";
+      new Notification("APEX RADAR", {
+        body: `#${ev.rank || "?"} ${ev.name} ${action} (${sign}${shownDelta} | now ${ev.trophies})`,
+        silent: true,
+      });
+    }
+  });
+}
+
+async function fetchAnalytics(force = false) {
+  if (!currentTag || analyticsLoading) return;
+  const gKey = lastPayload && lastPayload.leagueInfo
+    ? `${lastPayload.leagueInfo.groupTag}_${lastPayload.leagueInfo.seasonId}`
+    : "";
+  if (!force && gKey && gKey === analyticsGroupKey && Object.keys(analyticsMap).length > 0) {
+    return;
+  }
+
+  analyticsLoading = true;
+  el("analyticsStatusBtn").textContent = "Scanning Off/Def & EOS...";
+  el("analyticsStatusBtn").className = "text-[11px] bg-violet-500/15 border border-violet-500/30 text-violet-300 px-2.5 py-0.5 rounded-full font-medium animate-pulse";
+
+  const clean = encodeURIComponent(currentTag.replace(/^#/, ""));
+  try {
+    const res = await fetch(`/api/roster/${clean}/analytics`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    analyticsGroupKey = data.groupKey || gKey;
+    analyticsMap = data.players || {};
+    el("analyticsStatusBtn").textContent = "✓ Off/Def & EOS Ready";
+    el("analyticsStatusBtn").className = "text-[11px] bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25 px-2.5 py-0.5 rounded-full font-medium transition";
+    if (lastPayload) render(lastPayload);
+  } catch {
+    el("analyticsStatusBtn").textContent = "Retry Off/Def Scan";
+    el("analyticsStatusBtn").className = "text-[11px] bg-rose-500/15 border border-rose-500/30 text-rose-300 hover:bg-rose-500/25 px-2.5 py-0.5 rounded-full font-medium transition";
+  } finally {
+    analyticsLoading = false;
+  }
+}
+
+el("analyticsStatusBtn")?.addEventListener("click", () => fetchAnalytics(true));
+
+function selectPlayerTag(tag) {
+  currentTag = tag.trim().toUpperCase();
+  if (!currentTag.startsWith("#")) currentTag = "#" + currentTag;
+  el("tagInput").value = currentTag;
+  el("searchDropdown").classList.add("hidden");
+  seenEvents.clear();
+  baselineLoaded = false;
+  analyticsMap = {};
+  analyticsGroupKey = "";
+  pollSeconds = 10;
+  fetchRoster();
+  startPolling();
+}
+
+async function fetchRoster() {
+  if (!currentTag) return;
+  const clean = encodeURIComponent(currentTag.replace(/^#/, ""));
+  try {
+    const res = await fetch(`/api/roster/${clean}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Failed to fetch roster");
+
+    lastPayload = data;
+    el("lastUpdated").textContent = new Date().toLocaleTimeString();
+    renderBookmarks();
+
+    if (data.isLegendOne) {
+      showBanner(`${data.targetPlayer.name} is in Legend League I (global pool — no 100-player weekly promotion group).`);
+      hideSection("spotlight");
+      hideSection("perfStrip");
+      hideSection("mainContent");
+      return;
+    }
+
+    hideBanner();
+    handleNotifications(data);
+    render(data);
+
+    const gKey = `${data.leagueInfo.groupTag}_${data.leagueInfo.seasonId}`;
+    if (gKey !== analyticsGroupKey) {
+      fetchAnalytics(false);
+    }
+  } catch (err) {
+    showBanner(err.message, true);
+  }
+}
+
+function render(data) {
+  const { targetPlayer: tp, leagueInfo: li, roster, liveEvents, performance, threatCount } = data;
+  showSection("spotlight");
+  showSection("perfStrip");
+  showSection("mainContent");
+
+  const hasAnalytics = Object.keys(analyticsMap).length > 0;
+
+  if (tp) {
+    const tpAn = analyticsMap[tp.tag];
+    if (li.tierIcon) {
+      el("spIcon").src = li.tierIcon;
+      el("spIcon").classList.remove("hidden");
+    }
+    el("spTier").textContent = li.tierName;
+    el("spName").textContent = tp.name;
+    el("spMeta").textContent = `${tp.tag} • TH${tp.townHallLevel || "?"} • ${tp.clanName}`;
+    el("spRank").textContent = `#${tp.rank} / ${roster.length}`;
+    el("spThreats").textContent = threatCount > 0 ? `⚠️ ${threatCount} threats below you` : "✓ No threats below you";
+    el("spThreats").className = `text-[11px] font-medium truncate px-2 py-1 rounded-lg bg-white/[0.04] border border-white/[0.06] ${threatCount > 0 ? "text-amber-400" : "text-emerald-400"}`;
+    el("spTrophies").textContent = tp.trophies;
+    el("spOffDef").textContent = tpAn
+      ? `⚔️ ${tpAn.offense} (#${tpAn.offenseRank}) • 🛡️ ${tpAn.defense} (#${tpAn.defenseRank})`
+      : "Scanning Off/Def...";
+    el("spAttacks").textContent = `${tp.attacks} / ${li.weeklyCap}`;
+    el("spDefenses").textContent = `${tp.defenses} defs (${tp.defenseWins}W-${tp.defenseLosses}L)`;
+
+    if (tpAn) {
+      el("spEos").textContent = `${tpAn.eosTotal}`;
+      el("spEosMeta").textContent = `Proj #${tpAn.eosRank} (${tpAn.eosSource}) • Max ${tp.maxPotential}`;
+    } else {
+      el("spEos").textContent = "...";
+      el("spEosMeta").textContent = `Max Pot: ${tp.maxPotential}`;
+    }
+
+    const zone = el("spZone");
+    if (tp.rank <= li.promoCutoff) {
+      zone.textContent = "PROMOTION";
+      zone.className = "text-[10px] px-2.5 py-0.5 rounded-full font-bold tracking-wider shrink-0 bg-emerald-500/20 border border-emerald-400/40 text-emerald-300";
+    } else if (tp.rank >= li.demoStart) {
+      zone.textContent = "DEMOTION";
+      zone.className = "text-[10px] px-2.5 py-0.5 rounded-full font-bold tracking-wider shrink-0 bg-rose-500/20 border border-rose-400/40 text-rose-300";
+    } else {
+      zone.textContent = "SAFE";
+      zone.className = "text-[10px] px-2.5 py-0.5 rounded-full font-bold tracking-wider shrink-0 bg-white/10 border border-white/15 text-slate-200";
+    }
+  }
+
+  const pa = (performance && performance.attack) || {};
+  const pd = (performance && performance.defense) || {};
+  el("pfAtkStars").textContent = pa.count ? `${pa.avgStars} ★` : "-";
+  el("pfAtkDest").textContent = pa.count ? `${pa.avgDestruction}%` : "-";
+  el("pfAtkTrophies").textContent = pa.count ? `+${pa.avgTrophies}` : "-";
+  el("pfDefStars").textContent = pd.count ? `${pd.avgStars} ★` : "-";
+  el("pfDefDest").textContent = pd.count ? `${pd.avgDestruction}%` : "-";
+  el("pfDefTrophies").textContent = pd.count ? `+${pd.avgTrophies}` : "-";
+
+  const liveCount = roster.filter((r) => r.isLive).length;
+  el("liveCountBadge").textContent = `${liveCount} live`;
+
+  let rows = roster.map((r) => ({ ...r, an: analyticsMap[r.tag] || null }));
+
+  if (currentSort === "offense" && hasAnalytics) {
+    rows.sort((a, b) => ((b.an?.offense ?? -1) - (a.an?.offense ?? -1)) || (b.trophies - a.trophies));
+  } else if (currentSort === "defense" && hasAnalytics) {
+    rows.sort((a, b) => ((b.an?.defense ?? -1) - (a.an?.defense ?? -1)) || (b.trophies - a.trophies));
+  } else if (currentSort === "eos" && hasAnalytics) {
+    rows.sort((a, b) => ((b.an?.eosTotal ?? -1) - (a.an?.eosTotal ?? -1)) || (b.trophies - a.trophies));
+  }
+
+  const query = el("tableSearch").value.trim().toLowerCase();
+  let filtered = rows;
+  if (currentFilter === "live") {
+    filtered = filtered.filter((r) => r.isLive);
+  } else if (currentFilter === "threats") {
+    filtered = filtered.filter((r) => r.isThreat);
+  } else if (currentFilter === "near" && tp) {
+    filtered = filtered.filter((r) => Math.abs(r.rank - tp.rank) <= 10);
+  } else if (currentFilter === "left") {
+    filtered = filtered.filter((r) => r.remainingAttacks > 0);
+  }
+  if (query) {
+    filtered = filtered.filter(
+      (r) =>
+        r.name.toLowerCase().includes(query) ||
+        r.clanName.toLowerCase().includes(query) ||
+        r.tag.toLowerCase().includes(query)
+    );
+  }
+
+  const tbody = el("rosterBody");
+  const theadRow = tbody.closest("table").querySelector("thead tr");
+  tbody.innerHTML = "";
+
+  if (currentFilter === "live") {
+    theadRow.innerHTML = `<th class="py-3 px-4" colspan="7">LIVE CLASHES — LAST 10 MINS (AUTO-CLEARS)</th>`;
+
+    const rankByTag = new Map();
+    const rankByName = new Map();
+    roster.forEach((m) => {
+      if (m.tag) rankByTag.set(m.tag.toUpperCase(), m.rank);
+      if (m.name && !rankByName.has(m.name)) rankByName.set(m.name, m.rank);
+    });
+
+    const nowEpoch = Math.floor(Date.now() / 1000);
+    const ACTIVE_WINDOW_SEC = 600;
+
+    const seenLiveTags = new Set();
+    const activeClashes = roster.filter((p) => {
+      if (seenLiveTags.has(p.tag)) return false;
+      const isRecent = p.lastActive && (nowEpoch - p.lastActive) <= ACTIVE_WINDOW_SEC;
+      if (!isRecent) return false;
+      seenLiveTags.add(p.tag);
+      return true;
+    });
+
+    const shownClashes = query
+      ? activeClashes.filter((r) => {
+          const opp = (r.lastBattle && r.lastBattle.opponentName) || "";
+          return (
+            r.name.toLowerCase().includes(query) ||
+            r.clanName.toLowerCase().includes(query) ||
+            opp.toLowerCase().includes(query)
+          );
+        })
+      : activeClashes;
+
+    if (!shownClashes.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="py-12 text-center text-slate-500 text-xs">No fresh clashes in the last 10 mins. Completed attacks auto-clear so the board stays clean.</td></tr>`;
+    } else {
+      shownClashes.forEach((p) => {
+        const lb = p.lastBattle || {};
+        const isAtk = lb.type !== "defense";
+        const oppName = lb.opponentName || (isAtk ? "Rival Base" : "Attacker");
+        const oppTag = (lb.opponentTag || "").toUpperCase();
+        const oppRank = rankByTag.get(oppTag) || rankByName.get(oppName) || null;
+
+        const pLabel = `#${p.rank} ${p.name}`;
+        const oppLabel = oppRank ? `#${oppRank} ${oppName}` : oppName;
+
+        const attacker = isAtk ? pLabel : oppLabel;
+        const defender = isAtk ? oppLabel : pLabel;
+
+        const trophyVal = (lb.battleTrophies !== null && lb.battleTrophies !== undefined)
+          ? lb.battleTrophies
+          : (p.lastDelta || 0);
+        const sign = trophyVal > 0 ? "+" : "";
+        const trophyColor = trophyVal >= 0 ? "text-emerald-400" : "text-rose-400";
+
+        const hasResult = lb.stars !== null && lb.stars !== undefined;
+        const resultText = hasResult
+          ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold mr-1.5">DONE</span><span class="text-amber-300">${"★".repeat(lb.stars)}${"☆".repeat(3 - lb.stars)}</span> • ${lb.destruction ?? 0}%`
+          : `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold">RESULT PENDING</span>`;
+
+        const ageSec = Math.max(0, nowEpoch - (p.lastActive || nowEpoch));
+            const ageLabel = ageSec < 60 ? `${ageSec}s` : `${Math.floor(ageSec / 60)}m`;
+
+        const tr = document.createElement("tr");
+        tr.className = "cursor-pointer hover:bg-white/[0.03] transition";
+        tr.addEventListener("click", () => openRivalInspector(p));
+        tr.innerHTML = `
+          <td colspan="7" class="py-2.5 px-4">
+            <div class="bg-slate-950/75 border border-white/[0.08] rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0 flex-1">
+                <span class="truncate font-display font-bold text-sm text-white">${esc(attacker)}</span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.05] border border-white/10 shrink-0">
+                  ${hasResult ? '<span class="text-[10px] font-mono font-bold text-slate-300">VS</span>' : `${clashingSwordsSvg("w-4 h-4")}<span class="text-[10px] font-mono font-bold text-amber-300">VS</span>`}
+                </span>
+                <span class="truncate font-display font-semibold text-sm text-amber-200">${esc(defender)}</span>
+              </div>
+              <div class="flex items-center justify-between sm:justify-end gap-3 text-xs font-mono shrink-0">
+                <span class="text-slate-400 flex items-center">${resultText}</span>
+                <span class="text-[10px] text-slate-500">${ageLabel}</span>
+                <span class="font-bold ${trophyColor}">${sign}${trophyVal} 🏆</span>
+              </div>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+  } else {
+    theadRow.innerHTML = `
+      <th class="py-3 px-3.5">#</th>
+      <th class="py-3 px-3">Player</th>
+      <th class="py-3 px-3">Total</th>
+      <th class="py-3 px-3">Off / Def 🏆</th>
+      <th class="py-3 px-3">Progress</th>
+      <th class="py-3 px-3">EOS Pred.</th>
+      <th class="py-3 px-3">Status</th>
+    `;
+
+    const showCutoffs = currentFilter === "all" && !query && (currentSort === "total" || (currentSort === "eos" && hasAnalytics));
+
+    if (!filtered.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-slate-500 text-xs">No players match this filter right now.</td></tr>`;
+    } else {
+      filtered.forEach((p, idx) => {
+        const isTarget = tp && p.tag === tp.tag;
+        const tr = document.createElement("tr");
+        tr.className = `cursor-pointer transition ${
+          isTarget
+            ? "bg-amber-500/[0.13] border-l-2 border-amber-400"
+            : "hover:bg-white/[0.03]"
+        }`;
+        tr.addEventListener("click", () => openRivalInspector(p));
+
+        let displayRank = p.rank;
+        if (currentSort === "offense" && p.an) displayRank = p.an.offenseRank;
+        else if (currentSort === "defense" && p.an) displayRank = p.an.defenseRank;
+        else if (currentSort === "eos" && p.an) displayRank = p.an.eosRank;
+
+        const subRank = currentSort !== "total" ? `<div class="text-[10px] text-slate-500 font-mono mt-0.5 pl-1">(#${p.rank})</div>` : "";
+        const pct = Math.min(100, Math.round((p.attacks / Math.max(1, li.weeklyCap)) * 100));
+
+        const deltaHtml = p.lastDelta
+          ? `<span class="ml-1 text-[11px] font-mono ${p.lastDelta > 0 ? "text-emerald-400" : "text-rose-400"}">(${p.lastDelta > 0 ? "+" : ""}${p.lastDelta})</span>`
+          : "";
+
+        const threatBadge = p.isThreat
+          ? `<span class="text-[10px] bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-semibold">THREAT</span>`
+          : "";
+
+        const offDefHtml = p.an
+          ? `<div class="text-xs font-mono">
+               <div class="${currentSort === "offense" ? "text-amber-300 font-bold" : "text-emerald-300"}">⚔️ ${p.an.offense} <span class="text-[10px] text-slate-500">#${p.an.offenseRank}</span></div>
+               <div class="${currentSort === "defense" ? "text-amber-300 font-bold" : "text-sky-300"}">🛡️ ${p.an.defense} <span class="text-[10px] text-slate-500">#${p.an.defenseRank}</span></div>
+             </div>`
+          : `<span class="text-xs text-slate-600">...</span>`;
+
+        const eosHtml = p.an
+          ? `<div class="font-mono text-xs">
+               <div class="${currentSort === "eos" ? "text-amber-300 font-bold" : "text-violet-300 font-semibold"}">${p.an.eosTotal} <span class="text-[10px] text-slate-500">#${p.an.eosRank}</span></div>
+               <div class="text-[10px] text-slate-500">${esc(p.an.eosSource)}</div>
+             </div>`
+          : `<span class="text-xs text-slate-600">...</span>`;
+
+        const statusHtml = p.isLive
+          ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] bg-amber-500/15 border border-amber-400/40 text-amber-300 font-semibold">${clashingSwordsSvg("w-3.5 h-3.5")}<span>LIVE</span></span>`
+          : `<span class="text-xs text-slate-600">Idle</span>`;
+
+        tr.innerHTML = `
+          <td class="py-2.5 px-3.5">${rankBadgeHtml(displayRank)}${subRank}</td>
+          <td class="py-2.5 px-3">
+            <div class="font-semibold text-white flex flex-wrap items-center gap-1.5">
+              <span>${esc(p.name)}</span>
+              ${isTarget ? '<span class="text-[10px] bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded font-bold tracking-wide">YOU</span>' : ""}
+              ${threatBadge}
+            </div>
+            <div class="text-[11px] text-slate-500 font-mono">${esc(p.tag)} <span class="font-sans">• ${esc(p.clanName)}</span></div>
+          </td>
+          <td class="py-2.5 px-3 font-mono font-bold text-amber-300">${p.trophies}${deltaHtml}</td>
+          <td class="py-2.5 px-3">${offDefHtml}</td>
+          <td class="py-2.5 px-3 text-xs">
+            <div class="font-mono text-slate-200">${p.attacks}/${li.weeklyCap} <span class="text-slate-500">• ${p.defenses}d</span></div>
+            <div class="w-20 h-1.5 bg-white/10 rounded-full mt-1 overflow-hidden">
+              <div class="h-full rounded-full ${pct >= 100 ? "bg-emerald-400" : "bg-amber-400"}" style="width: ${pct}%"></div>
+            </div>
+          </td>
+          <td class="py-2.5 px-3">${eosHtml}</td>
+          <td class="py-2.5 px-3">${statusHtml}</td>
+        `;
+        tbody.appendChild(tr);
+
+        const pos = idx + 1;
+        const cutoffPrefix = currentSort === "eos" ? "PROJECTED " : "";
+        if (showCutoffs && pos === li.promoCutoff) {
+          const div = document.createElement("tr");
+          div.innerHTML = `<td colspan="7" class="bg-emerald-500/10 border-y border-emerald-500/25 text-emerald-300 text-center text-[10px] py-1.5 font-bold tracking-[0.15em]">▲ ${cutoffPrefix}PROMOTION CUTOFF (TOP ${li.promoCutoff}) ▲</td>`;
+          tbody.appendChild(div);
+        }
+        if (showCutoffs && pos === li.demoStart - 1) {
+          const div = document.createElement("tr");
+          div.innerHTML = `<td colspan="7" class="bg-rose-500/10 border-y border-rose-500/25 text-rose-300 text-center text-[10px] py-1.5 font-bold tracking-[0.15em]">▼ ${cutoffPrefix}DEMOTION ZONE (RANK ${li.demoStart}–100) ▼</td>`;
+          tbody.appendChild(div);
+        }
+      });
+    }
+  }
+
+  const feed = el("liveFeed");
+  if (!liveEvents.length) {
+    feed.innerHTML = `<p class="text-slate-500">Baseline captured. Watching for live battles every 10s...</p>`;
+  } else {
+    const nowSec = Math.floor(Date.now() / 1000);
+    feed.innerHTML = liveEvents
+      .map((ev) => {
+        const isAtk = ev.type === "attack";
+        const isRecent = (nowSec - (ev.timestamp || 0)) < 120;
+        const shownDelta = (ev.battleTrophies !== null && ev.battleTrophies !== undefined) ? ev.battleTrophies : ev.delta;
+        const color = shownDelta >= 0 ? "text-emerald-400" : "text-rose-400";
+        const sign = shownDelta > 0 ? "+" : "";
+        const opp = ev.opponentName || (isAtk ? "Rival Base" : "Attacker");
+        const leftName = isAtk ? `#${ev.rank || "?"} ${ev.name}` : opp;
+        const rightName = isAtk ? opp : `#${ev.rank || "?"} ${ev.name}`;
+        const leftHighlight = isAtk ? "text-white font-semibold" : "text-slate-300";
+        const rightHighlight = !isAtk ? "text-white font-semibold" : "text-slate-300";
+        const battleStats = (ev.stars !== null && ev.stars !== undefined)
+          ? `<span class="text-amber-300">${"★".repeat(ev.stars)}${"☆".repeat(3 - ev.stars)}</span> • ${ev.destruction ?? 0}%`
+          : (isAtk ? "Attack" : "Defense");
+
+        return `
+          <div class="bg-slate-950/70 border ${isRecent ? "border-amber-500/35" : "border-white/[0.06]"} rounded-xl px-3 py-2.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="truncate text-xs ${leftHighlight} flex-1">${esc(leftName)}</span>
+              <span class="inline-flex items-center justify-center px-1.5 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/20">
+                ${isRecent ? clashingSwordsSvg("w-4 h-4") : '<span class="text-[11px] text-amber-400">⚔️</span>'}
+              </span>
+              <span class="truncate text-xs ${rightHighlight} flex-1 text-right">${esc(rightName)}</span>
+            </div>
+            <div class="flex items-center justify-between text-[10px] font-mono text-slate-400">
+              <span>${battleStats} • ${timeAgo(ev.timestamp)}</span>
+              <span class="font-bold ${color}">${sign}${shownDelta} 🏆 <span class="text-slate-500 font-normal">(${ev.trophies})</span></span>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  if (!el("liveModal").classList.contains("hidden")) {
+    el("liveModalBody").innerHTML = feed.innerHTML;
+    el("modalLiveCount").textContent = `${liveEvents.length} events`;
+  }
+
+  renderLogs(data);
+}
+
+function renderLogs(data) {
+  const container = el("battleLogs");
+  const logs = currentLogTab === "attack" ? data.attackLogs : data.defenseLogs;
+
+  el("tabAtk").textContent = `Attacks (${data.attackLogs.length})`;
+  el("tabDef").textContent = `Defenses (${data.defenseLogs.length})`;
+
+  if (!logs.length) {
+    container.innerHTML = `<p class="text-slate-500">No ${currentLogTab} logs recorded yet.</p>`;
+    return;
+  }
+
+  container.innerHTML = logs
+    .map((b) => {
+      const stars = "★".repeat(b.stars || 0) + "☆".repeat(3 - (b.stars || 0));
+      const isAtk = currentLogTab === "attack";
+      const color = (b.trophies || 0) > 0 ? "text-emerald-400" : "text-slate-400";
+      return `
+        <div class="flex items-center justify-between bg-slate-950/60 border border-white/[0.06] hover:border-white/15 rounded-xl px-3 py-2 transition">
+          <div class="min-w-0 pr-2">
+            <div class="text-slate-100 font-semibold truncate">${isAtk ? "⚔️" : "🛡️"} ${esc(b.opponentName || "Opponent")}</div>
+            <div class="text-amber-300/90 text-[11px] font-mono">${stars} <span class="text-slate-300">• ${b.destructionPercentage || 0}%</span> <span class="text-slate-500 font-sans">• ${formatIsoTime(b.creationTime)}</span></div>
+          </div>
+          <span class="font-mono font-bold shrink-0 ${color}">+${b.trophies || 0} 🏆</span>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+async function runPlayerSearch(query) {
+  const dd = el("searchDropdown");
+  dd.innerHTML = `<div class="px-3.5 py-2.5 text-xs text-slate-400">Searching players...</div>`;
+  dd.classList.remove("hidden");
+  try {
+    const res = await fetch(`/api/search/players?q=${encodeURIComponent(query)}`);
+    const data = await res.json();
+    lastSearchResults = data.items || [];
+    if (!lastSearchResults.length) {
+      dd.innerHTML = `<div class="px-3.5 py-2.5 text-xs text-slate-500">No players found. Try pasting their #tag directly.</div>`;
+      return;
+    }
+    dd.innerHTML = lastSearchResults
+      .map((p) => `
+        <button type="button" data-pick-tag="${esc(p.tag)}" class="w-full text-left px-3.5 py-2.5 hover:bg-white/[0.06] flex items-center justify-between gap-2 transition">
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-white truncate">${esc(p.name)}</div>
+            <div class="text-[11px] text-slate-400 truncate font-mono">${esc(p.tag)} <span class="font-sans">• ${esc(p.clanName)}</span></div>
+          </div>
+          <span class="text-[11px] text-amber-300 font-mono shrink-0">${p.townHallLevel ? "TH" + p.townHallLevel : ""}</span>
+        </button>
+      `)
+      .join("");
+    dd.querySelectorAll("[data-pick-tag]").forEach((btn) => {
+      btn.addEventListener("click", () => selectPlayerTag(btn.dataset.pickTag));
+    });
+  } catch {
+    dd.innerHTML = `<div class="px-3.5 py-2.5 text-xs text-rose-400">Search failed. Use a #tag directly.</div>`;
+  }
+}
+
+el("tagInput")?.addEventListener("input", () => {
+  const val = el("tagInput").value.trim();
+  if (searchDebounce) clearTimeout(searchDebounce);
+  if (val.length < 2 || val.startsWith("#")) {
+    el("searchDropdown").classList.add("hidden");
+    return;
+  }
+  searchDebounce = setTimeout(() => runPlayerSearch(val), 350);
+});
+
+document.addEventListener("click", (e) => {
+  if (!el("searchForm").contains(e.target)) {
+    el("searchDropdown").classList.add("hidden");
+  }
+});
+
+el("searchForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const val = el("tagInput").value.trim();
+  if (!val) return;
+  if (val.startsWith("#")) selectPlayerTag(val);
+  else await runPlayerSearch(val);
+});
+
+el("clanPickerBtn")?.addEventListener("click", () => {
+  el("clanModal").classList.remove("hidden");
+  el("clanQueryInput").focus();
+});
+el("closeClanModal")?.addEventListener("click", () => el("clanModal").classList.add("hidden"));
+el("clanModal")?.addEventListener("click", (e) => {
+  if (e.target === el("clanModal")) el("clanModal").classList.add("hidden");
+});
+
+el("clanSearchForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const q = el("clanQueryInput").value.trim();
+  if (!q) return;
+  const box = el("clanResults");
+  box.innerHTML = `<p class="text-xs text-slate-400">Searching clans...</p>`;
+  try {
+    const res = await fetch(`/api/search/clans?q=${encodeURIComponent(q)}`);
+    const data = await res.json();
+    const clans = data.items || [];
+    if (!clans.length) {
+      box.innerHTML = `<p class="text-xs text-slate-500">No clans found.</p>`;
+      return;
+    }
+    box.innerHTML = clans
+      .map((c) => `
+        <button type="button" data-clan-tag="${esc(c.tag)}" data-clan-name="${esc(c.name)}" class="w-full text-left bg-slate-950/60 hover:bg-white/[0.06] border border-white/[0.08] rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 transition">
+          <div class="flex items-center gap-2.5 min-w-0">
+            ${c.badgeUrl ? `<img src="${esc(c.badgeUrl)}" class="w-7 h-7 object-contain shrink-0" />` : ""}
+            <div class="min-w-0">
+              <div class="font-semibold text-white truncate">${esc(c.name)}</div>
+              <div class="text-xs text-slate-400 font-mono">${esc(c.tag)} • Lvl ${c.clanLevel}</div>
+            </div>
+          </div>
+          <span class="text-xs text-amber-300 font-mono shrink-0">${c.members}/50</span>
+        </button>
+      `)
+      .join("");
+    box.querySelectorAll("[data-clan-tag]").forEach((btn) => {
+      btn.addEventListener("click", () => loadClanMembers(btn.dataset.clanTag, btn.dataset.clanName));
+    });
+  } catch {
+    box.innerHTML = `<p class="text-xs text-rose-400">Could not search clans.</p>`;
+  }
+});
+
+async function loadClanMembers(clanTag, clanName) {
+  const box = el("clanResults");
+  box.innerHTML = `<p class="text-xs text-slate-400">Loading members of ${esc(clanName)}...</p>`;
+  try {
+    const res = await fetch(`/api/clans/${encodeURIComponent(clanTag.replace(/^#/, ""))}/members`);
+    const data = await res.json();
+    const members = data.items || [];
+    box.innerHTML = `
+      <div class="text-xs text-amber-400 font-semibold mb-2">${esc(clanName)} (${members.length} members) — click anyone to track:</div>
+      ${members
+        .map((m) => `
+          <button type="button" data-member-tag="${esc(m.tag)}" class="w-full text-left bg-slate-950/60 hover:bg-white/[0.06] border border-white/[0.08] rounded-xl px-3.5 py-2 flex items-center justify-between gap-2 transition">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-white truncate">${esc(m.name)}</div>
+              <div class="text-[11px] text-slate-400">${esc(m.tag)} • TH${m.townHallLevel} • ${esc(m.leagueName || m.role)}</div>
+            </div>
+            <span class="text-xs font-mono text-amber-300 shrink-0">${m.trophies} 🏆</span>
+          </button>
+        `)
+        .join("")}
+    `;
+    box.querySelectorAll("[data-member-tag]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        el("clanModal").classList.add("hidden");
+        selectPlayerTag(btn.dataset.memberTag);
+      });
+    });
+  } catch {
+    box.innerHTML = `<p class="text-xs text-rose-400">Failed to load clan members.</p>`;
+  }
+}
+
+el("closeRivalModal")?.addEventListener("click", () => el("rivalModal").classList.add("hidden"));
+el("rivalModal")?.addEventListener("click", (e) => {
+  if (e.target === el("rivalModal")) el("rivalModal").classList.add("hidden");
+});
+el("rvTrackBtn")?.addEventListener("click", () => {
+  if (inspectedTag) {
+    el("rivalModal").classList.add("hidden");
+    selectPlayerTag(inspectedTag);
+  }
+});
+
+async function openRivalInspector(row) {
+  inspectedTag = row.tag;
+  const an = row.an || analyticsMap[row.tag];
+  el("rvName").textContent = `#${row.rank} ${row.name}`;
+  el("rvSub").textContent = `${row.tag} • ${row.clanName}`;
+
+  const analyticsBlock = an
+    ? `<div class="grid grid-cols-3 gap-2">
+        <div class="bg-slate-950/70 border border-white/[0.08] rounded-xl p-2.5">
+          <div class="text-slate-400 text-[11px]">Offense 🏆</div>
+          <div class="text-base font-mono font-bold text-emerald-400">${an.offense} <span class="text-xs font-normal text-slate-500">#${an.offenseRank}</span></div>
+        </div>
+        <div class="bg-slate-950/70 border border-white/[0.08] rounded-xl p-2.5">
+          <div class="text-slate-400 text-[11px]">Defense 🏆</div>
+          <div class="text-base font-mono font-bold text-sky-400">${an.defense} <span class="text-xs font-normal text-slate-500">#${an.defenseRank}</span></div>
+        </div>
+        <div class="bg-slate-950/70 border border-white/[0.08] rounded-xl p-2.5">
+          <div class="text-slate-400 text-[11px]">EOS (${esc(an.eosSource)})</div>
+          <div class="text-base font-mono font-bold text-violet-400">${an.eosTotal} <span class="text-xs font-normal text-slate-500">#${an.eosRank}</span></div>
+        </div>
+      </div>
+      ${an.prevTotal !== null ? `<div class="text-[11px] text-slate-400 bg-slate-950/60 border border-white/[0.08] rounded-xl px-3 py-2">Last Season: <strong class="text-slate-200 font-mono">${an.prevTotal} 🏆</strong> (Avg Atk: ${an.prevAtkAvg ?? "-"} • Avg Def: ${an.prevDefAvg ?? "-"})</div>` : ""}`
+    : "";
+
+  el("rvBody").innerHTML = `${analyticsBlock}<p class="text-slate-400">Loading full profile & recent battles...</p>`;
+  el("rivalModal").classList.remove("hidden");
+
+  try {
+    const res = await fetch(`/api/player/${encodeURIComponent(row.tag.replace(/^#/, ""))}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const p = await res.json();
+    const battlesHtml = (p.recentBattles || []).length
+      ? p.recentBattles
+          .map((b) => {
+            const stars = "★".repeat(b.stars || 0) + "☆".repeat(3 - (b.stars || 0));
+            return `
+              <div class="flex items-center justify-between bg-slate-950/60 border border-white/[0.06] rounded-xl px-3 py-2">
+                <span class="truncate">${b.attack ? "⚔️ vs" : "🛡️ by"} <strong class="text-slate-200">${esc(b.opponentName)}</strong> <span class="text-slate-500">(TH${b.opponentTH})</span></span>
+                <span class="text-amber-300 font-mono shrink-0 ml-2">${stars} ${b.destruction}%</span>
+              </div>
+            `;
+          })
+          .join("")
+      : `<p class="text-slate-500">No recent battle log available.</p>`;
+
+    el("rvSub").textContent = `${p.tag} • TH${p.townHallLevel} • ${p.clanName} • ${p.leagueName}`;
+    el("rvBody").innerHTML = `
+      ${analyticsBlock}
+      <div class="flex flex-wrap gap-3 text-slate-300 bg-slate-950/60 border border-white/[0.08] rounded-xl px-3 py-2">
+        <span>TH: <strong class="text-white font-mono">${p.townHallLevel}</strong></span>
+        <span>Max Pot: <strong class="text-emerald-300 font-mono">${row.maxPotential}</strong></span>
+        <span>War Stars: <strong class="text-white font-mono">${p.warStars}</strong></span>
+        <span>XP: <strong class="text-white font-mono">${p.expLevel}</strong></span>
+      </div>
+      <div>
+        <div class="font-semibold text-slate-300 mb-1.5">Recent Battles</div>
+        <div class="space-y-1.5">${battlesHtml}</div>
+      </div>
+    `;
+  } catch {
+    el("rvBody").innerHTML += `<p class="text-rose-400">Could not fetch extra profile details right now.</p>`;
+  }
+}
+
+el("expandLiveBtn")?.addEventListener("click", () => {
+  liveExpanded = !liveExpanded;
+  const feedEl = el("liveFeed");
+  if (liveExpanded) {
+    feedEl.classList.remove("max-h-60");
+    feedEl.classList.add("max-h-[860px]");
+    el("expandLiveBtn").textContent = "Collapse";
+    el("expandLiveBtn").className = "bg-amber-500/20 border border-amber-400/40 text-amber-300 px-2 py-0.5 rounded-md text-[11px] font-semibold transition";
+  } else {
+    feedEl.classList.remove("max-h-[860px]");
+    feedEl.classList.add("max-h-60");
+    el("expandLiveBtn").textContent = "Expand";
+    el("expandLiveBtn").className = "bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white px-2 py-0.5 rounded-md text-[11px] font-medium transition";
+  }
+});
+
+el("popLiveBtn")?.addEventListener("click", () => {
+  const count = (lastPayload && lastPayload.liveEvents && lastPayload.liveEvents.length) || 0;
+  el("modalLiveCount").textContent = `${count} events`;
+  el("liveModalBody").innerHTML = el("liveFeed").innerHTML;
+  el("liveModal").classList.remove("hidden");
+});
+
+el("closeLiveModal")?.addEventListener("click", () => el("liveModal").classList.add("hidden"));
+el("liveModal")?.addEventListener("click", (e) => {
+  if (e.target === el("liveModal")) el("liveModal").classList.add("hidden");
+});
+
+function startPolling() {
+  if (timerId) clearInterval(timerId);
+  pollSeconds = 10;
+  timerId = setInterval(() => {
+    if (pollPaused || !currentTag) return;
+    pollSeconds--;
+    const cd = el("countdown");
+    if (cd) cd.textContent = pollSeconds;
+    if (pollSeconds <= 0) {
+      pollSeconds = 10;
+      fetchRoster();
+    }
+  }, 1000);
+}
+
+el("refreshBtn")?.addEventListener("click", () => {
+  pollSeconds = 10;
+  const cd = el("countdown");
+  if (cd) cd.textContent = pollSeconds;
+  fetchRoster();
+  fetchAnalytics(true);
+});
+
+el("pollBtn")?.addEventListener("click", () => {
+  pollPaused = !pollPaused;
+  el("pollBtn").innerHTML = pollPaused ? "Paused" : `Live: <span id="countdown" class="text-emerald-400">${pollSeconds}</span>s`;
+});
+
+el("tableSearch")?.addEventListener("input", () => {
+  if (lastPayload) render(lastPayload);
+});
+
+document.querySelectorAll(".filter-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    currentFilter = btn.dataset.filter;
+    document.querySelectorAll(".filter-btn").forEach((b) => {
+      b.className = "filter-btn text-slate-400 hover:text-white px-2.5 py-1 rounded-md transition";
+    });
+    btn.className = "filter-btn bg-amber-500 text-slate-950 font-semibold px-2.5 py-1 rounded-md transition";
+    if (lastPayload) render(lastPayload);
+  });
+});
+
+document.querySelectorAll(".sort-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    currentSort = btn.dataset.sort;
+    if (currentFilter === "live") {
+      currentFilter = "all";
+      document.querySelectorAll(".filter-btn").forEach((b) => {
+        b.className = b.dataset.filter === "all"
+          ? "filter-btn bg-amber-500 text-slate-950 font-semibold px-2.5 py-1 rounded-md transition"
+          : "filter-btn text-slate-400 hover:text-white px-2.5 py-1 rounded-md transition";
+      });
+    }
+    document.querySelectorAll(".sort-btn").forEach((b) => {
+      b.className = "sort-btn text-slate-400 hover:text-white px-2.5 py-1 rounded-md transition";
+    });
+    btn.className = "sort-btn bg-amber-500 text-slate-950 font-semibold px-2.5 py-1 rounded-md transition";
+    if (lastPayload) render(lastPayload);
+  });
+});
+
+el("tabAtk")?.addEventListener("click", () => {
+  currentLogTab = "attack";
+  el("tabAtk").className = "bg-amber-500 text-slate-950 font-semibold px-2.5 py-1 rounded-md transition";
+  el("tabDef").className = "text-slate-400 hover:text-white px-2.5 py-1 rounded-md transition";
+  if (lastPayload) renderLogs(lastPayload);
+});
+
+el("tabDef")?.addEventListener("click", () => {
+  currentLogTab = "defense";
+  el("tabDef").className = "bg-amber-500 text-slate-950 font-semibold px-2.5 py-1 rounded-md transition";
+  el("tabAtk").className = "text-slate-400 hover:text-white px-2.5 py-1 rounded-md transition";
+  if (lastPayload) renderLogs(lastPayload);
+});
+
+
+    let activeMainView = "bracket";
+    let autoArchivedTags = new Set();
+
+    function formatSeasonLabel(seasonId) {
+      const num = Number(seasonId);
+      if (!isNaN(num) && num > 1000000000) {
+        const d = new Date(num * 1000);
+        return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+      }
+      return String(seasonId);
+    }
+
+    async function loadPlayerHistory(force = false) {
+      if (!currentTag) return;
+      el("historyBody").innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">Loading ranked week history...</td></tr>`;
+      el("historySummary").innerHTML = "";
+      const clean = encodeURIComponent(currentTag.replace(/^#/, ""));
+      try {
+        const res = await fetch(`/api/player/${clean}/history${force ? "?force=true" : ""}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const weeks = data.weeks || [];
+        const badge = el("historyCountBadge");
+        if (badge) badge.textContent = `${weeks.length} / 10 Ranked Weeks Archived`;
+
+        if (!weeks.length) {
+          el("historyBody").innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-500">No ranked history yet. Click "+ Import from ClashSpot" to add past weeks.</td></tr>`;
+          return;
+        }
+
+        const n = weeks.length;
+        const avgTotal = Math.round(weeks.reduce((s, w) => s + (w.totalTrophies || 0), 0) / n);
+        const splitWeeks = weeks.filter((w) => (w.offenseTrophies || 0) !== 0 || (w.defenseTrophies || 0) !== 0);
+        const avgOff = splitWeeks.length ? Math.round(splitWeeks.reduce((s, w) => s + (w.offenseTrophies || 0), 0) / splitWeeks.length) : 0;
+        const avgDef = splitWeeks.length ? Math.round(splitWeeks.reduce((s, w) => s + (w.defenseTrophies || 0), 0) / splitWeeks.length) : 0;
+        const ratedAtk = weeks.filter((w) => (w.avgAtkStars || 0) > 0);
+        const avgAtkStars = ratedAtk.length ? (ratedAtk.reduce((s, w) => s + (w.avgAtkStars || 0), 0) / ratedAtk.length).toFixed(2) : "-";
+        const ratedTriples = weeks.filter((w) => (w.tripleRate || 0) > 0);
+        const avgTriple = ratedTriples.length ? (ratedTriples.reduce((s, w) => s + (w.tripleRate || 0), 0) / ratedTriples.length).toFixed(1) + "%" : "-";
+
+        el("historySummary").innerHTML = `
+          <div class="bg-slate-950/70 border border-white/[0.08] rounded-xl p-2.5"><div class="text-slate-400 text-[10px] uppercase">Avg Total</div><div class="font-mono font-bold text-base text-amber-400 mt-0.5">${avgTotal}</div></div>
+          <div class="bg-slate-950/70 border border-white/[0.08] rounded-xl p-2.5"><div class="text-slate-400 text-[10px] uppercase">Avg Offense</div><div class="font-mono font-bold text-base text-emerald-400 mt-0.5">${avgOff || "-"}</div></div>
+          <div class="bg-slate-950/70 border border-white/[0.08] rounded-xl p-2.5"><div class="text-slate-400 text-[10px] uppercase">Avg Defense</div><div class="font-mono font-bold text-base text-sky-400 mt-0.5">${avgDef || "-"}</div></div>
+          <div class="bg-slate-950/70 border border-white/[0.08] rounded-xl p-2.5"><div class="text-slate-400 text-[10px] uppercase">Avg Atk Stars</div><div class="font-mono font-bold text-base text-amber-300 mt-0.5">${avgAtkStars} &#9733;</div></div>
+          <div class="bg-slate-950/70 border border-white/[0.08] rounded-xl p-2.5"><div class="text-slate-400 text-[10px] uppercase">Avg 3&#9733; Rate</div><div class="font-mono font-bold text-base text-violet-300 mt-0.5">${avgTriple}</div></div>
+        `;
+
+        el("historyBody").innerHTML = weeks.map((w, idx) => {
+          const hasSplit = (w.attacks || 0) > 0 || (w.defenses || 0) > 0 || (w.offenseTrophies || 0) !== 0 || (w.defenseTrophies || 0) !== 0;
+          const offDefCell = hasSplit
+            ? `<div class="text-emerald-300">Off ${w.offenseTrophies} ${w.attacks ? `<span class="text-slate-500">(${w.attacks})</span>` : ""}</div><div class="text-sky-300">Def ${w.defenseTrophies} ${w.defenses ? `<span class="text-slate-500">(${w.defenses})</span>` : ""}</div>`
+            : `<span class="text-slate-500 text-[11px]">${esc(w.source || "Archived")}</span>`;
+          const atkCell = (w.avgAtkStars || w.avgAtkDest)
+            ? `<div class="text-amber-300">${w.avgAtkStars || "-"} &#9733; &bull; <span class="text-white">${w.avgAtkDest ? w.avgAtkDest + "%" : "-"}</span></div>${w.tripleRate ? `<div class="text-[10px] text-violet-300">${w.tripleRate}% triples</div>` : ""}`
+            : `<span class="text-slate-600">—</span>`;
+          const defCell = (w.avgDefStars || w.avgDefDest)
+            ? `<div class="text-rose-300">${w.avgDefStars || "-"} &#9733;</div><div class="text-[10px] text-slate-300">${w.avgDefDest ? w.avgDefDest + "% dest" : ""}</div>`
+            : `<span class="text-slate-600">—</span>`;
+          const delBtn = idx > 0
+            ? `<button type="button" data-del-week="${esc(w.seasonId)}" class="text-slate-600 hover:text-rose-400 text-sm px-1" title="Remove week">&times;</button>`
+            : "";
+
+          return `
+            <tr class="hover:bg-white/[0.03] transition">
+              <td class="py-2.5 px-3 font-mono text-white font-semibold">
+                <div>${esc(formatSeasonLabel(w.seasonId))} ${idx === 0 ? '<span class="ml-1 text-[9px] bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded">CURRENT</span>' : ""}</div>
+                <div class="text-[10px] text-slate-500 font-normal">#${esc(w.seasonId)}</div>
+              </td>
+              <td class="py-2.5 px-3">
+                <div class="text-slate-200 font-medium">${esc(w.tierName)}</div>
+                <div class="text-[11px] font-mono text-slate-500">${w.rank ? `Rank #${w.rank}` : "Rank -"}</div>
+              </td>
+              <td class="py-2.5 px-3 font-mono font-bold text-amber-300">${w.totalTrophies}</td>
+              <td class="py-2.5 px-3 font-mono">${offDefCell}</td>
+              <td class="py-2.5 px-3 font-mono">${atkCell}</td>
+              <td class="py-2.5 px-3 font-mono">${defCell}</td>
+              <td class="py-2.5 px-2 text-right">${delBtn}</td>
+            </tr>
+          `;
+        }).join("");
+
+        el("historyBody").querySelectorAll("[data-del-week]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const sid = btn.dataset.delWeek;
+            await fetch(`/api/player/${clean}/history/${encodeURIComponent(sid)}`, { method: "DELETE" });
+            loadPlayerHistory(false);
+          });
+        });
+      } catch (err) {
+        el("historyBody").innerHTML = `<tr><td colspan="7" class="py-8 text-center text-rose-400">Could not load ranked history (${esc(err.message || "error")}).</td></tr>`;
+      }
+    }
+
+    function setMainView(view) {
+      activeMainView = view;
+      if (view === "history") {
+        el("bracketTableWrap").classList.add("hidden");
+        el("historyPanel").classList.remove("hidden");
+        el("viewHistoryBtn").className = "bg-amber-500 text-slate-950 font-bold px-2.5 py-1 rounded-md transition";
+        el("viewBracketBtn").className = "text-slate-400 hover:text-white font-semibold px-2.5 py-1 rounded-md transition";
+        loadPlayerHistory(false);
+      } else {
+        el("historyPanel").classList.add("hidden");
+        el("bracketTableWrap").classList.remove("hidden");
+        el("viewBracketBtn").className = "bg-amber-500 text-slate-950 font-bold px-2.5 py-1 rounded-md transition";
+        el("viewHistoryBtn").className = "text-slate-400 hover:text-white font-semibold px-2.5 py-1 rounded-md transition";
+      }
+    }
+
+    // --- Smart ClashSpot Clipboard Parser & Editable Importer ---
+    function toIsoDateStr(raw) {
+      if (!raw) return "";
+      const s = String(raw).trim().replace(/(\d+)(st|nd|rd|th)/gi, "$1");
+      let m = s.match(/(202[5-9])-(\d{1,2})-(\d{1,2})/);
+      if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+
+      m = s.match(/(\d{1,2})[\/.](\d{1,2})[\/.](202[5-9])/);
+      if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+
+      const months = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+      m = s.match(/(\d{1,2})\s+([A-Za-z]{3,9})[,\s]+(202[5-9])/) || s.match(/([A-Za-z]{3,9})\s+(\d{1,2})[,\s]+(202[5-9])/);
+      if (m) {
+        const isDayFirst = /^\d+$/.test(m[1]);
+        const day = isDayFirst ? m[1] : m[2];
+        const monTxt = (isDayFirst ? m[2] : m[1]).slice(0, 3).toLowerCase();
+        const yr = m[3];
+        if (months[monTxt]) return `${yr}-${String(months[monTxt]).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      }
+
+      // Month + Day without year (e.g. "Nov 9" or "9 Nov")
+      m = s.match(/(\d{1,2})\s+([A-Za-z]{3,9})\b/) || s.match(/\b([A-Za-z]{3,9})\s+(\d{1,2})\b/);
+      if (m) {
+        const isDayFirst = /^\d+$/.test(m[1]);
+        const day = Number(isDayFirst ? m[1] : m[2]);
+        const monTxt = (isDayFirst ? m[2] : m[1]).slice(0, 3).toLowerCase();
+        const mon = months[monTxt];
+        if (mon && day >= 1 && day <= 31) {
+          const now = new Date();
+          const yr = mon > now.getMonth() + 1 ? now.getFullYear() - 1 : now.getFullYear();
+          return `${yr}-${String(mon).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        }
+      }
+      return "";
+    }
+
+    function parseClashspotChunk(text, htmlStr = "") {
+      const rows = [];
+      let rawLines = [];
+
+      if (htmlStr && htmlStr.includes("<tr")) {
+        const doc = new DOMParser().parseFromString(htmlStr, "text/html");
+        doc.querySelectorAll("tr").forEach((tr) => {
+          const cells = Array.from(tr.querySelectorAll("td,th")).map((c) => c.innerText.replace(/\s+/g, " ").trim()).filter(Boolean);
+          if (cells.length >= 2) rawLines.push(cells.join("\t"));
+        });
+      }
+
+      if (!rawLines.length && text) {
+        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        // Group multi-line copy-paste blocks by lines that contain a date
+        let buf = [];
+        lines.forEach((l) => {
+          if (toIsoDateStr(l)) {
+            if (buf.length) rawLines.push(buf.join("\t"));
+            buf = [l];
+          } else if (buf.length) {
+            buf.push(l);
+          } else {
+            rawLines.push(l);
+          }
+        });
+        if (buf.length) rawLines.push(buf.join("\t"));
+      }
+
+      const tierRegex = /(Legend(?:\s+League)?\s*(?:I{1,3}|\d+)?|Electro(?:\s+\d+)?|Dragon(?:\s+\d+)?|Titan(?:\s+\d+)?|Champion(?:\s+\d+)?|Master(?:\s+\d+)?|Crystal(?:\s+\d+)?|P\.?E\.?K\.?K\.?A\.?(?:\s+\d+)?|Golem(?:\s+\d+)?|Witch(?:\s+\d+)?|Valkyrie(?:\s+\d+)?)/i;
+
+      rawLines.forEach((line) => {
+        const date = toIsoDateStr(line);
+        if (!date) return;
+
+        const tierMatch = line.match(tierRegex);
+        const tierName = tierMatch ? tierMatch[1].replace(/\s+/g, " ").trim() : "Ranked";
+
+        const rankMatch = line.match(/#(\d{1,6})\b/) || line.match(/\brank\s*[:#]?\s*(\d{1,6})\b/i);
+        const rank = rankMatch ? rankMatch[1] : "";
+
+        // Percentages (destruction / triple rate)
+        const pcts = [...line.matchAll(/(\d{1,3}(?:\.\d+)?)\s*%/g)].map((m) => m[1]);
+        // Decimal star averages like 2.75 or 1.89
+        const starAvgs = [...line.matchAll(/\b([0-3]\.\d{1,2})\b/g)].map((m) => m[1]);
+
+        // Strip date, rank, percentages, and star decimals to read trophy counts cleanly
+        const stripped = line
+          .replace(/(202[5-9])[-/.]\d{1,2}[-/.]\d{1,2}/g, " ")
+          .replace(/\d{1,2}[-/.]\d{1,2}[-/.](202[5-9])/g, " ")
+          .replace(/\b202[5-9]\b/g, " ")
+          .replace(/#\d{1,6}\b/g, " ")
+          .replace(/\d{1,3}(?:\.\d+)?\s*%/g, " ")
+          .replace(/\b[0-3]\.\d{1,2}\b/g, " ");
+
+        const nums = [...stripped.matchAll(/(?:^|[\s\t(,|+])(-?\d{2,4})(?=$|[\s\t),|])/g)]
+          .map((m) => Number(m[1]))
+          .filter((n) => !isNaN(n) && Math.abs(n) <= 7000);
+
+        let totalTrophies = "";
+        let offenseTrophies = "";
+        let defenseTrophies = "";
+
+        if (nums.length >= 3) {
+          // Check if first or last is sum of the other two
+          if (nums[0] === nums[1] + nums[2]) {
+            totalTrophies = nums[0]; offenseTrophies = nums[1]; defenseTrophies = nums[2];
+          } else if (nums[2] === nums[0] + nums[1]) {
+            offenseTrophies = nums[0]; defenseTrophies = nums[1]; totalTrophies = nums[2];
+          } else {
+            totalTrophies = nums[0]; offenseTrophies = nums[1]; defenseTrophies = nums[2];
+          }
+        } else if (nums.length === 2) {
+          totalTrophies = nums[0]; offenseTrophies = nums[1];
+        } else if (nums.length === 1) {
+          totalTrophies = nums[0];
+        }
+
+        rows.push({
+          date,
+          tierName,
+          rank,
+          totalTrophies,
+          offenseTrophies,
+          defenseTrophies,
+          avgAtkStars: starAvgs[0] || "",
+          avgAtkDest: pcts[0] || "",
+          tripleRate: pcts.length >= 3 ? pcts[1] : "",
+          avgDefStars: starAvgs[1] || "",
+          avgDefDest: pcts.length >= 3 ? pcts[2] : (pcts[1] || ""),
+        });
+      });
+
+      return rows;
+    }
+
+    function appendImportRow(r = {}) {
+      const tr = document.createElement("tr");
+      const inpCls = "w-full bg-slate-950/90 border border-white/10 rounded-md px-1.5 py-1 text-[11px] font-mono text-slate-100 focus:outline-none focus:border-amber-400";
+      tr.innerHTML = `
+        <td class="p-1.5"><input type="date" data-f="date" value="${esc(r.date || "")}" class="${inpCls}" /></td>
+        <td class="p-1.5"><input type="text" data-f="tierName" value="${esc(r.tierName || "Legend League III")}" class="${inpCls} font-sans" /></td>
+        <td class="p-1.5"><input type="number" data-f="rank" value="${esc(r.rank ?? "")}" placeholder="#" class="${inpCls}" /></td>
+        <td class="p-1.5"><input type="number" data-f="totalTrophies" value="${esc(r.totalTrophies ?? "")}" placeholder="Auto" class="${inpCls} text-amber-300" /></td>
+        <td class="p-1.5"><input type="number" data-f="offenseTrophies" value="${esc(r.offenseTrophies ?? "")}" placeholder="0" class="${inpCls} text-emerald-300" /></td>
+        <td class="p-1.5"><input type="number" data-f="defenseTrophies" value="${esc(r.defenseTrophies ?? "")}" placeholder="0" class="${inpCls} text-sky-300" /></td>
+        <td class="p-1.5"><input type="number" step="0.01" data-f="avgAtkStars" value="${esc(r.avgAtkStars ?? "")}" placeholder="2.50" class="${inpCls}" /></td>
+        <td class="p-1.5"><input type="number" step="0.1" data-f="avgAtkDest" value="${esc(r.avgAtkDest ?? "")}" placeholder="95" class="${inpCls}" /></td>
+        <td class="p-1.5"><input type="number" step="0.1" data-f="tripleRate" value="${esc(r.tripleRate ?? "")}" placeholder="65" class="${inpCls}" /></td>
+        <td class="p-1.5"><input type="number" step="0.01" data-f="avgDefStars" value="${esc(r.avgDefStars ?? "")}" placeholder="2.00" class="${inpCls}" /></td>
+        <td class="p-1.5"><input type="number" step="0.1" data-f="avgDefDest" value="${esc(r.avgDefDest ?? "")}" placeholder="78" class="${inpCls}" /></td>
+        <td class="p-1.5 text-center"><button type="button" class="rm-imp-row text-slate-500 hover:text-rose-400 text-base leading-none">&times;</button></td>
+      `;
+      tr.querySelector(".rm-imp-row").addEventListener("click", () => tr.remove());
+      el("importRowsBody").appendChild(tr);
+    }
+
+    function openImportModal(startWithBlank = false) {
+      el("clashspotPasteBox").value = "";
+      el("parseStatusMsg").textContent = "";
+      el("importRowsBody").innerHTML = "";
+      if (startWithBlank) {
+        const d = new Date(Date.now() - 14 * 86400 * 1000).toISOString().slice(0, 10);
+        appendImportRow({ date: d, tierName: "Legend League III" });
+      }
+      el("importHistoryModal").classList.remove("hidden");
+      if (!startWithBlank) el("clashspotPasteBox").focus();
+    }
+
+    function handleParsedRows(rows) {
+      if (!rows.length) {
+        el("parseStatusMsg").textContent = "No dated rows detected automatically — click '+ Add Blank Row' below to type them in directly.";
+        el("parseStatusMsg").className = "text-[11px] text-amber-400";
+        return;
+      }
+      el("importRowsBody").innerHTML = "";
+      rows.forEach((r) => appendImportRow(r));
+      el("parseStatusMsg").textContent = `Parsed ${rows.length} week(s)! Review any column below, then click "Save to 10W History".`;
+      el("parseStatusMsg").className = "text-[11px] text-emerald-400";
+    }
+
+    el("viewBracketBtn")?.addEventListener("click", () => setMainView("bracket"));
+    el("viewHistoryBtn")?.addEventListener("click", () => setMainView("history"));
+    el("refreshHistoryBtn")?.addEventListener("click", () => loadPlayerHistory(true));
+    el("openImportBtn")?.addEventListener("click", () => openImportModal(false));
+    el("openManualAddBtn")?.addEventListener("click", () => openImportModal(true));
+    el("closeImportModal")?.addEventListener("click", () => el("importHistoryModal").classList.add("hidden"));
+    el("cancelImportBtn")?.addEventListener("click", () => el("importHistoryModal").classList.add("hidden"));
+    el("importHistoryModal")?.addEventListener("click", (e) => {
+      if (e.target === el("importHistoryModal")) el("importHistoryModal").classList.add("hidden");
+    });
+    el("addBlankWeekBtn")?.addEventListener("click", () => appendImportRow({ tierName: "Legend League III" }));
+
+    el("clashspotPasteBox")?.addEventListener("paste", (e) => {
+      const cd = e.clipboardData || window.clipboardData;
+      const htmlData = cd ? cd.getData("text/html") : "";
+      const textData = cd ? cd.getData("text/plain") : "";
+      setTimeout(() => {
+        const parsed = parseClashspotChunk(textData || el("clashspotPasteBox").value, htmlData);
+        handleParsedRows(parsed);
+      }, 30);
+    });
+
+    el("parsePasteBtn")?.addEventListener("click", () => {
+      const parsed = parseClashspotChunk(el("clashspotPasteBox").value, "");
+      handleParsedRows(parsed);
+    });
+
+    el("saveImportBtn")?.addEventListener("click", async () => {
+      if (!currentTag) return;
+      const rows = [];
+      el("importRowsBody").querySelectorAll("tr").forEach((tr) => {
+        const obj = {};
+        tr.querySelectorAll("[data-f]").forEach((inp) => {
+          obj[inp.dataset.f] = inp.value;
+        });
+        if (obj.date) rows.push(obj);
+      });
+      if (!rows.length) {
+        el("parseStatusMsg").textContent = "Add at least one row with a Week Date before saving.";
+        el("parseStatusMsg").className = "text-[11px] text-rose-400";
+        return;
+      }
+      const clean = encodeURIComponent(currentTag.replace(/^#/, ""));
+      const res = await fetch(`/api/player/${clean}/history/import`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ weeks: rows }),
+      });
+      if (res.ok) {
+        el("importHistoryModal").classList.add("hidden");
+        loadPlayerHistory(false);
+      } else {
+        el("parseStatusMsg").textContent = "Failed to save weeks. Please check the dates and try again.";
+        el("parseStatusMsg").className = "text-[11px] text-rose-400";
+      }
+    });
+
+    // Background auto-archive once per account per session
+    const _origFetchRoster = fetchRoster;
+    fetchRoster = async function () {
+      await _origFetchRoster();
+      if (currentTag && !autoArchivedTags.has(currentTag)) {
+        autoArchivedTags.add(currentTag);
+        const clean = encodeURIComponent(currentTag.replace(/^#/, ""));
+        fetch(`/api/player/${clean}/history`).catch(() => {});
+      }
+    };
+
+    window.addEventListener("error", (ev) => {
+  showBanner(`UI Script Error: ${ev.message || "Unknown error"}`, true);
+});
+
+(async function init() {
+  updateAlertButton();
+  renderBookmarks();
+  try {
+    const res = await fetch("/api/config");
+    const cfg = await res.json();
+    currentTag = cfg.defaultTag || "#QJVLULC29";
+  } catch {
+    currentTag = "#QJVLULC29";
+  }
+  el("tagInput").value = currentTag;
+  await fetchRoster();
+  startPolling();
+})();
+</script>
+</body>
+</html>
