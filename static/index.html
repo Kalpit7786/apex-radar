@@ -153,6 +153,77 @@ body {
   </div>
 </header>
 
+
+<section id="homeView" class="hidden max-w-4xl mx-auto py-8 sm:py-12 px-1">
+  <div class="glass-card rounded-3xl p-6 sm:p-10 border border-white/10 shadow-2xl relative overflow-hidden">
+    <div class="absolute -top-24 -right-24 w-64 h-64 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
+    <div class="relative z-10 text-center max-w-2xl mx-auto">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-400/25 text-amber-300 text-[11px] font-bold uppercase tracking-widest mb-4">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        Live 100-Player Ranked Tracker
+      </div>
+      <h1 class="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
+        Track Any <span class="text-amber-400">Ranked Bracket</span> Live
+      </h1>
+      <p class="text-sm sm:text-base text-slate-400 mt-3">
+        Enter a Clash of Clans player tag to inspect live trophy races, offense/defense averages, and EOS projections—or pin your accounts for one-click access.
+      </p>
+
+      <form id="homeSearchForm" class="mt-7 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <input
+          id="homeTagInput"
+          type="text"
+          placeholder="Enter Player Tag (e.g. #QJVLULC29)"
+          autocomplete="off"
+          class="flex-1 bg-slate-950/80 border border-white/15 focus:border-amber-400/70 focus:outline-none rounded-2xl px-4 py-3.5 text-sm sm:text-base text-white placeholder-slate-500 font-mono"
+        />
+        <div class="flex items-center gap-2">
+          <button
+            type="submit"
+            class="flex-1 sm:flex-none bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold px-6 py-3.5 rounded-2xl text-sm transition shadow-lg shadow-amber-500/20"
+          >
+            Track Bracket
+          </button>
+          <button
+            type="button"
+            id="homePinBtn"
+            class="bg-white/5 hover:bg-white/10 border border-white/15 text-amber-300 font-semibold px-4 py-3.5 rounded-2xl text-sm transition whitespace-nowrap"
+            title="Save to Favorites in this browser"
+          >
+            + Pin
+          </button>
+        </div>
+      </form>
+      <p id="homeFormMsg" class="hidden text-xs mt-2.5 text-amber-300"></p>
+    </div>
+
+    <div class="relative z-10 mt-10 pt-7 border-t border-white/10">
+      <div class="flex items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-xs font-bold uppercase tracking-widest text-slate-400">Pinned Accounts</h2>
+          <p class="text-[11px] text-slate-500 mt-0.5">Saved privately in this browser — no login required.</p>
+        </div>
+        <button
+          type="button"
+          id="homeDemoBtn"
+          class="text-xs bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/30 text-violet-200 px-3.5 py-1.5 rounded-xl font-semibold transition"
+        >
+          Try Live Demo
+        </button>
+      </div>
+
+      <div id="homePinsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+
+      <div id="homePinsEmpty" class="hidden rounded-2xl border border-dashed border-white/15 bg-slate-950/40 p-6 text-center">
+        <p class="text-sm text-slate-300 font-medium">No pinned accounts yet</p>
+        <p class="text-xs text-slate-500 mt-1">
+          Type your player tag above and hit <span class="text-amber-300 font-semibold">+ Pin</span> to save your main or alt accounts here, or click <span class="text-violet-300 font-semibold">Try Live Demo</span> to preview a live bracket.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <div id="bookmarkBar" class="flex flex-wrap items-center gap-2 mb-4 px-1 text-xs">
   <span class="text-slate-500 font-medium uppercase tracking-wider text-[10px]">Pinned</span>
   <div id="bookmarkList" class="flex flex-wrap items-center gap-1.5"></div>
@@ -1765,6 +1836,253 @@ el("tabDef")?.addEventListener("click", () => {
 
     window.addEventListener("error", (ev) => {
   showBanner(`UI Script Error: ${ev.message || "Unknown error"}`, true);
+});
+
+
+// === APEX RADAR HOME PAGE & URL ROUTING ===
+const HOME_BM_KEY = "apex_radar_bookmarks";
+const _initialUrlTag = new URLSearchParams(window.location.search).get("tag");
+window.__apexHomeMode = !_initialUrlTag;
+window.__apexPendingUrlTag = _initialUrlTag ? _initialUrlTag.trim() : null;
+window.__apexDemoTag = "#QJVLULC29";
+
+function normalizeHomeTag(raw) {
+  const cleaned = (raw || "").trim().toUpperCase().replace(/[^A-Z0-9#]/g, "");
+  if (!cleaned) return "";
+  return cleaned.startsWith("#") ? cleaned : "#" + cleaned;
+}
+
+function readHomePins() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HOME_BM_KEY) || "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((item) => (typeof item === "string" ? { tag: normalizeHomeTag(item), name: "" } : { ...item, tag: normalizeHomeTag(item.tag || "") }))
+      .filter((item) => item.tag.length > 1);
+  } catch {
+    return [];
+  }
+}
+
+function writeHomePins(pins) {
+  localStorage.setItem(HOME_BM_KEY, JSON.stringify(pins));
+  if (typeof bookmarks !== "undefined" && Array.isArray(bookmarks)) {
+    bookmarks.length = 0;
+    pins.forEach((p) => bookmarks.push(p));
+  }
+  if (typeof renderBookmarks === "function") renderBookmarks();
+  renderHomePins();
+}
+
+function renderHomePins() {
+  const grid = document.getElementById("homePinsGrid");
+  const empty = document.getElementById("homePinsEmpty");
+  if (!grid || !empty) return;
+  const pins = readHomePins();
+  grid.innerHTML = "";
+  if (!pins.length) {
+    grid.classList.add("hidden");
+    empty.classList.remove("hidden");
+    return;
+  }
+  empty.classList.add("hidden");
+  grid.classList.remove("hidden");
+
+  pins.forEach((p) => {
+    const card = document.createElement("div");
+    card.className = "group flex items-center justify-between gap-3 rounded-2xl bg-slate-950/70 hover:bg-slate-900/90 border border-white/10 hover:border-amber-400/40 p-3.5 transition cursor-pointer";
+    card.innerHTML = `
+      <div class="min-w-0">
+        <div class="text-sm font-bold text-white truncate">${p.name ? p.name : "Pinned Account"}</div>
+        <div class="text-xs font-mono text-amber-300/90 truncate mt-0.5">${p.tag}</div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <span class="text-[11px] font-semibold text-slate-400 group-hover:text-amber-300 transition">Open &rarr;</span>
+        <button type="button" data-unpin="${p.tag}" class="text-slate-500 hover:text-rose-400 px-1.5 py-0.5 rounded-lg hover:bg-white/5 text-sm leading-none transition" title="Remove pin">&times;</button>
+      </div>
+    `;
+    card.addEventListener("click", (e) => {
+      if (e.target.closest("[data-unpin]")) return;
+      openDashboardForTag(p.tag, true);
+    });
+    card.querySelector("[data-unpin]").addEventListener("click", (e) => {
+      e.stopPropagation();
+      writeHomePins(readHomePins().filter((x) => x.tag !== p.tag));
+    });
+    grid.appendChild(card);
+  });
+}
+
+function showHomeView(pushUrl = true) {
+  window.__apexHomeMode = true;
+  const home = document.getElementById("homeView");
+  if (home) home.classList.remove("hidden");
+  ["bookmarkBar", "statusBanner", "spotlight", "perfStrip", "mainContent"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.classList.add("hidden");
+      el.classList.remove("grid", "flex");
+    }
+  });
+  const ti = document.getElementById("tagInput");
+  if (ti) ti.value = "";
+  if (pushUrl && window.location.search) {
+    history.pushState({ home: true }, "", window.location.pathname);
+  }
+  renderHomePins();
+}
+
+function openDashboardForTag(rawTag, pushUrl = true) {
+  const tag = normalizeHomeTag(rawTag);
+  if (!tag) return;
+  window.__apexHomeMode = false;
+  const home = document.getElementById("homeView");
+  if (home) home.classList.add("hidden");
+  const bar = document.getElementById("bookmarkBar");
+  if (bar) {
+    bar.classList.remove("hidden");
+    bar.classList.add("flex");
+  }
+  if (pushUrl) {
+    const cleanParam = tag.replace(/^#/, "");
+    const nextUrl = `${window.location.pathname}?tag=${encodeURIComponent(cleanParam)}`;
+    if (window.location.pathname + window.location.search !== nextUrl) {
+      history.pushState({ tag }, "", nextUrl);
+    }
+  }
+  const ti = document.getElementById("tagInput");
+  const form = document.getElementById("searchForm");
+  if (ti) ti.value = tag;
+  if (form) {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  }
+  if (typeof _origStartPollingForHome === "function") _origStartPollingForHome();
+}
+
+const _origFetchRosterForHome = fetchRoster;
+fetchRoster = async function (...args) {
+  if (window.__apexHomeMode) return;
+  if (window.__apexPendingUrlTag) {
+    const pending = normalizeHomeTag(window.__apexPendingUrlTag);
+    window.__apexPendingUrlTag = null;
+    openDashboardForTag(pending, false);
+    return;
+  }
+  const res = await _origFetchRosterForHome.apply(this, args);
+  const ti = document.getElementById("tagInput");
+  const activeTag = normalizeHomeTag(ti ? ti.value : "");
+  if (activeTag) {
+    const cleanParam = activeTag.replace(/^#/, "");
+    const nextUrl = `${window.location.pathname}?tag=${encodeURIComponent(cleanParam)}`;
+    if (window.location.pathname + window.location.search !== nextUrl) {
+      history.replaceState({ tag: activeTag }, "", nextUrl);
+    }
+  }
+  return res;
+};
+
+const _origStartPollingForHome = startPolling;
+startPolling = function (...args) {
+  if (window.__apexHomeMode) return;
+  return _origStartPollingForHome.apply(this, args);
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+  // Make top-left APEX RADAR brand click return to Home Page
+  const brand = document.querySelector("header")?.firstElementChild;
+  if (brand) {
+    brand.classList.add("cursor-pointer");
+    brand.title = "Back to APEX RADAR Home";
+    brand.addEventListener("click", () => showHomeView(true));
+  }
+
+  // Submitting header search bar exits Home Mode cleanly
+  const topForm = document.getElementById("searchForm");
+  if (topForm) {
+    topForm.addEventListener("submit", () => {
+      if (window.__apexHomeMode) {
+        window.__apexHomeMode = false;
+        document.getElementById("homeView")?.classList.add("hidden");
+        const bar = document.getElementById("bookmarkBar");
+        if (bar) {
+          bar.classList.remove("hidden");
+          bar.classList.add("flex");
+        }
+        _origStartPollingForHome();
+      }
+    }, true);
+  }
+
+  const homeForm = document.getElementById("homeSearchForm");
+  const homeInput = document.getElementById("homeTagInput");
+  const homePinBtn = document.getElementById("homePinBtn");
+  const homeDemoBtn = document.getElementById("homeDemoBtn");
+  const homeMsg = document.getElementById("homeFormMsg");
+
+  function flashHomeMsg(text) {
+    if (!homeMsg) return;
+    homeMsg.textContent = text;
+    homeMsg.classList.remove("hidden");
+    clearTimeout(window.__homeMsgTimer);
+    window.__homeMsgTimer = setTimeout(() => homeMsg.classList.add("hidden"), 2500);
+  }
+
+  if (homeForm) {
+    homeForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const tag = normalizeHomeTag(homeInput?.value);
+      if (!tag) {
+        flashHomeMsg("Enter a valid Clash of Clans player tag first.");
+        homeInput?.focus();
+        return;
+      }
+      openDashboardForTag(tag, true);
+    });
+  }
+
+  if (homePinBtn) {
+    homePinBtn.addEventListener("click", () => {
+      const tag = normalizeHomeTag(homeInput?.value);
+      if (!tag) {
+        flashHomeMsg("Type a player tag first, then click + Pin.");
+        homeInput?.focus();
+        return;
+      }
+      const pins = readHomePins();
+      if (pins.some((p) => p.tag === tag)) {
+        flashHomeMsg(`${tag} is already pinned.`);
+        return;
+      }
+      pins.unshift({ tag, name: "" });
+      writeHomePins(pins);
+      if (homeInput) homeInput.value = "";
+      flashHomeMsg(`Pinned ${tag} to your Favorites.`);
+    });
+  }
+
+  if (homeDemoBtn) {
+    homeDemoBtn.addEventListener("click", () => openDashboardForTag(window.__apexDemoTag, true));
+  }
+
+  fetch("/api/config")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((cfg) => {
+      if (cfg && cfg.defaultTag) window.__apexDemoTag = normalizeHomeTag(cfg.defaultTag);
+    })
+    .catch(() => {});
+
+  if (window.__apexHomeMode) {
+    showHomeView(false);
+  }
+});
+
+window.addEventListener("popstate", () => {
+  const tag = new URLSearchParams(window.location.search).get("tag");
+  if (tag) {
+    openDashboardForTag(tag, false);
+  } else {
+    showHomeView(false);
+  }
 });
 
 (async function init() {
