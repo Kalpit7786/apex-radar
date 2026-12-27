@@ -2245,6 +2245,195 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
+
+// === INTERACTIVE INFO TOOLTIPS (HOVER + CLICK/TAP) ===
+const APEX_INFO_TIPS = [
+  {
+    id: "homePinBtn",
+    mode: "wrap",
+    title: "Pin to Favorites",
+    text: "Saves this player tag privately in this browser for one-click access on your Home Page. No account or login needed."
+  },
+  {
+    id: "clanPickerBtn",
+    mode: "wrap",
+    title: "Clan Picker",
+    text: "Search any clan by tag to browse its full member list and jump straight into any clanmate's ranked bracket."
+  },
+  {
+    id: "pollBtn",
+    mode: "wrap",
+    title: "Live Auto-Refresh",
+    text: "Polls the 100-player bracket every 10 seconds to catch new attacks and defenses in real time. Click to pause or resume."
+  },
+  {
+    id: "notifyBtn",
+    mode: "wrap",
+    title: "Desktop Alerts",
+    text: "Sends browser notifications when battles finish. Starts on This Player only, or cycles to Promo Race, All 100, and Off."
+  },
+  {
+    id: "analyticsStatusBtn",
+    mode: "wrap",
+    title: "Bracket Analytics",
+    text: "Scans players across the 100-player bracket to calculate average Offense/Defense performance and EOS projections."
+  },
+  {
+    id: "viewHistoryBtn",
+    mode: "after",
+    title: "10-Week History",
+    text: "View previous ranked weeks from the Clash of Clans API alongside any archived or imported seasons."
+  },
+  {
+    id: "openImportBtn",
+    mode: "wrap",
+    title: "Import History",
+    text: "Paste or import older ranked season records to fill in weeks beyond what the live Clash of Clans API returns."
+  },
+  {
+    id: "spEos",
+    mode: "card",
+    title: "EOS Predictor",
+    text: "Estimates your End-of-Season trophy finish using current trophies, remaining attacks/defenses, and average trophy gains."
+  }
+];
+
+function initApexInfoTooltips() {
+  if (document.getElementById("apexInfoPopover")) return;
+
+  const pop = document.createElement("div");
+  pop.id = "apexInfoPopover";
+  pop.setAttribute("role", "tooltip");
+  pop.className = "hidden fixed z-[9999] w-64 max-w-[calc(100vw-24px)] rounded-xl bg-[#0b101b]/95 border border-amber-400/30 shadow-2xl shadow-black/60 backdrop-blur-md p-3 pointer-events-auto";
+  pop.innerHTML = `
+    <div class="flex items-center justify-between gap-2 mb-1">
+      <span id="apexInfoTitle" class="text-[11px] font-bold uppercase tracking-wider text-amber-300"></span>
+      <button type="button" id="apexInfoClose" class="text-slate-500 hover:text-white text-sm leading-none px-1">&times;</button>
+    </div>
+    <p id="apexInfoBody" class="text-xs text-slate-300 leading-relaxed"></p>
+  `;
+  document.body.appendChild(pop);
+
+  const titleEl = document.getElementById("apexInfoTitle");
+  const bodyEl = document.getElementById("apexInfoBody");
+  const closeEl = document.getElementById("apexInfoClose");
+
+  let activeTrigger = null;
+  let pinnedOpen = false;
+  let hideTimer = null;
+
+  function positionPopover(trigger) {
+    const rect = trigger.getBoundingClientRect();
+    pop.classList.remove("hidden");
+    const popRect = pop.getBoundingClientRect();
+    const margin = 12;
+
+    let top = rect.bottom + 8;
+    if (top + popRect.height > window.innerHeight - margin) {
+      top = rect.top - popRect.height - 8;
+    }
+    if (top < margin) top = margin;
+
+    let left = rect.left + rect.width / 2 - popRect.width / 2;
+    if (left < margin) left = margin;
+    if (left + popRect.width > window.innerWidth - margin) {
+      left = window.innerWidth - popRect.width - margin;
+    }
+
+    pop.style.top = `${Math.round(top)}px`;
+    pop.style.left = `${Math.round(left)}px`;
+  }
+
+  function showTip(trigger, tip, lockOpen = false) {
+    clearTimeout(hideTimer);
+    activeTrigger = trigger;
+    if (lockOpen) pinnedOpen = true;
+    titleEl.textContent = tip.title;
+    bodyEl.textContent = tip.text;
+    positionPopover(trigger);
+  }
+
+  function hideTip(force = false) {
+    if (pinnedOpen && !force) return;
+    clearTimeout(hideTimer);
+    pop.classList.add("hidden");
+    activeTrigger = null;
+    pinnedOpen = false;
+  }
+
+  function scheduleHide() {
+    if (pinnedOpen) return;
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => hideTip(false), 160);
+  }
+
+  pop.addEventListener("mouseenter", () => clearTimeout(hideTimer));
+  pop.addEventListener("mouseleave", scheduleHide);
+  closeEl?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    hideTip(true);
+  });
+
+  document.addEventListener("click", (e) => {
+    if (pop.classList.contains("hidden")) return;
+    if (pop.contains(e.target) || (activeTrigger && activeTrigger.contains(e.target))) return;
+    hideTip(true);
+  });
+
+  window.addEventListener("scroll", () => {
+    if (activeTrigger && !pop.classList.contains("hidden")) positionPopover(activeTrigger);
+  }, true);
+  window.addEventListener("resize", () => hideTip(true));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") hideTip(true);
+  });
+
+  APEX_INFO_TIPS.forEach((tip) => {
+    const target = document.getElementById(tip.id);
+    if (!target) return;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("aria-label", `Info: ${tip.title}`);
+    btn.textContent = "i";
+    btn.className = "inline-flex items-center justify-center w-4 h-4 rounded-full bg-white/[0.06] hover:bg-amber-400/20 border border-white/20 hover:border-amber-400/60 text-[10px] font-mono font-bold text-slate-400 hover:text-amber-300 transition shrink-0 cursor-pointer leading-none";
+
+    btn.addEventListener("mouseenter", () => showTip(btn, tip, false));
+    btn.addEventListener("mouseleave", scheduleHide);
+    btn.addEventListener("focus", () => showTip(btn, tip, false));
+    btn.addEventListener("blur", scheduleHide);
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (activeTrigger === btn && pinnedOpen) {
+        hideTip(true);
+      } else {
+        showTip(btn, tip, true);
+      }
+    });
+
+    if (tip.mode === "card") {
+      const card = target.closest(".glass-card") || target.parentElement;
+      if (card) {
+        card.classList.add("relative");
+        btn.classList.add("absolute", "top-3", "right-3");
+        card.appendChild(btn);
+      }
+    } else if (tip.mode === "after") {
+      btn.classList.add("ml-1", "mr-0.5", "self-center");
+      target.insertAdjacentElement("afterend", btn);
+    } else {
+      const wrap = document.createElement("span");
+      wrap.className = "inline-flex items-center gap-1";
+      target.parentNode.insertBefore(wrap, target);
+      wrap.appendChild(target);
+      wrap.appendChild(btn);
+    }
+  });
+}
+
+document.addEventListener("DOMContentLoaded", initApexInfoTooltips);
+
 (async function init() {
   updateAlertButton();
   renderBookmarks();
