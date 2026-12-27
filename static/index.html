@@ -138,18 +138,42 @@ body {
     <button type="button" id="clanPickerBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 px-3 py-2 rounded-xl text-xs font-medium transition">
       Clan Picker
     </button>
-    <button type="button" id="refreshBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 px-3 py-2 rounded-xl text-xs font-medium transition">
-      Refresh
-    </button>
-    <button type="button" id="notifyBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 px-3 py-2 rounded-xl text-xs font-medium transition">
-      Alerts: Off
-    </button>
-    <button type="button" id="soundBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 px-3 py-2 rounded-xl text-xs font-medium transition">
-      Sound: Off
-    </button>
-    <button type="button" id="pollBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 px-3 py-2 rounded-xl text-xs font-mono transition min-w-[88px]">
-      Live: <span id="countdown" class="text-emerald-400">10</span>s
-    </button>
+    <div id="dashControls" class="hidden flex-wrap items-center gap-2">
+      <button type="button" id="refreshBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 px-3 py-2 rounded-xl text-xs font-medium transition">
+        Refresh
+      </button>
+      <button type="button" id="pollBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 px-3 py-2 rounded-xl text-xs font-mono transition min-w-[88px]">
+        Live: <span id="countdown" class="text-emerald-400">10</span>s
+      </button>
+      <div class="relative" id="settingsMenuWrap">
+        <button type="button" id="settingsMenuBtn" class="flex items-center gap-1.5 bg-slate-900/90 hover:bg-slate-800 border border-white/15 text-slate-200 px-3 py-2 rounded-xl text-xs font-medium transition" title="Alert & Sound Settings">
+          <svg class="w-3.5 h-3.5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          <span>Settings</span>
+          <span id="settingsActiveDot" class="hidden w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+        </button>
+        <div id="settingsMenuPanel" class="hidden absolute right-0 mt-2 w-64 rounded-2xl bg-[#0d121e] border border-white/15 shadow-2xl p-3.5 z-[999] space-y-3">
+          <div class="flex items-center justify-between border-b border-white/10 pb-2">
+            <span class="text-[11px] font-bold uppercase tracking-widest text-slate-400">Alert Settings</span>
+            <span class="text-[10px] font-mono text-slate-500">This Tab</span>
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs text-slate-300 font-medium">Notifications</span>
+              <button type="button" id="notifyBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 px-3 py-1.5 rounded-xl text-xs font-medium transition">
+                Alerts: Off
+              </button>
+            </div>
+            <p id="alertScopeHint" class="text-[11px] text-slate-500 leading-snug">Cycles: This Player &rarr; Promo Race &rarr; All 100 &rarr; Off</p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+            <span class="text-xs text-slate-300 font-medium">Alert Sound</span>
+            <button type="button" id="soundBtn" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 px-3 py-1.5 rounded-xl text-xs font-medium transition">
+              Sound: Off
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </header>
 
@@ -425,6 +449,13 @@ body {
           </button>
         </div>
       </div>
+            <div id="liveFilterBar" class="flex items-center justify-between gap-2 mb-2.5 text-[11px]">
+        <div class="inline-flex bg-slate-950/70 p-0.5 rounded-lg border border-white/[0.06] gap-0.5">
+          <button type="button" id="liveFilterAllBtn" class="bg-amber-500 text-slate-950 font-bold px-2.5 py-0.5 rounded-md transition">All 100</button>
+          <button type="button" id="liveFilterPlayerBtn" class="text-slate-400 hover:text-white font-semibold px-2.5 py-0.5 rounded-md transition">This Player</button>
+        </div>
+        <span id="liveNotifHint" class="text-[10px] text-slate-500 truncate">Alerts follow Settings</span>
+      </div>
       <div id="liveFeed" class="space-y-2 max-h-60 overflow-y-auto text-xs pr-1 transition-all duration-200">
         <p class="text-slate-500">Baseline captured. Watching for live battles every 10s...</p>
       </div>
@@ -661,7 +692,14 @@ el("saveBookmarkBtn")?.addEventListener("click", () => {
 function updateAlertButton() {
   const btn = el("notifyBtn");
   if (!btn) return;
-  if (alertMode === "promo") {
+  const dot = document.getElementById("settingsActiveDot");
+  if (dot) dot.classList.toggle("hidden", alertMode === "off");
+  if (alertMode === "player") {
+    btn.textContent = "Alerts: This Player";
+    btn.className = "bg-sky-500/15 border border-sky-400/40 text-sky-300 px-3 py-1.5 rounded-xl text-xs font-medium transition";
+  } else if (alertMode === "player") {
+    alertMode = "promo";
+  } else if (alertMode === "promo") {
     btn.textContent = "Alerts: Promo Race";
     btn.className = "bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-3 py-2 rounded-xl text-xs font-medium transition";
   } else if (alertMode === "all") {
@@ -684,7 +722,7 @@ el("notifyBtn")?.addEventListener("click", async () => {
       showBanner("Notification permission blocked. Allow notifications for this site in browser settings.", true);
       return;
     }
-    alertMode = "promo";
+    alertMode = "player";
   } else if (alertMode === "promo") {
     alertMode = "all";
   } else {
@@ -711,6 +749,11 @@ function handleNotifications(data) {
       seenEvents.add(key);
       if (alertMode === "off" || !("Notification" in window) || Notification.permission !== "granted") return;
 
+      if (alertMode === "player") {
+        const activeTag = normalizeHomeTag(data?.player?.tag || data?.targetTag || el("tagInput")?.value || "");
+        const evTag = normalizeHomeTag(ev.tag || "");
+        if (!activeTag || evTag !== activeTag) return;
+      }
       if (alertMode === "promo") {
         const isTopRace = (ev.rank || 999) <= (li.promoCutoff || 20) + 10;
         const isSelf = tp && ev.tag === tp.tag;
@@ -2082,6 +2125,123 @@ window.addEventListener("popstate", () => {
     openDashboardForTag(tag, false);
   } else {
     showHomeView(false);
+  }
+});
+
+
+// === DASHBOARD CONTROLS, SETTINGS DROPDOWN & PLAYER LIVE FILTER ===
+window.__liveFeedScope = "all";
+
+function setDashControlsVisible(visible) {
+  const dc = document.getElementById("dashControls");
+  if (dc) {
+    dc.classList.toggle("hidden", !visible);
+    dc.classList.toggle("flex", visible);
+  }
+  const panel = document.getElementById("settingsMenuPanel");
+  if (!visible && panel) panel.classList.add("hidden");
+}
+
+const _origShowHomeForControls = showHomeView;
+showHomeView = function (...args) {
+  setDashControlsVisible(false);
+  if (typeof pollPaused !== "undefined") pollPaused = true;
+  return _origShowHomeForControls.apply(this, args);
+};
+
+const _origOpenDashForControls = openDashboardForTag;
+openDashboardForTag = function (...args) {
+  setDashControlsVisible(true);
+  if (typeof pollPaused !== "undefined") pollPaused = false;
+  if (typeof pollSeconds !== "undefined") pollSeconds = 10;
+  return _origOpenDashForControls.apply(this, args);
+};
+
+function applyLiveFeedFilter() {
+  const feed = document.getElementById("liveFeed");
+  const allBtn = document.getElementById("liveFilterAllBtn");
+  const plBtn = document.getElementById("liveFilterPlayerBtn");
+  if (allBtn && plBtn) {
+    const isPlayer = window.__liveFeedScope === "player";
+    allBtn.className = isPlayer
+      ? "text-slate-400 hover:text-white font-semibold px-2.5 py-0.5 rounded-md transition"
+      : "bg-amber-500 text-slate-950 font-bold px-2.5 py-0.5 rounded-md transition";
+    plBtn.className = isPlayer
+      ? "bg-sky-400 text-slate-950 font-bold px-2.5 py-0.5 rounded-md transition"
+      : "text-slate-400 hover:text-white font-semibold px-2.5 py-0.5 rounded-md transition";
+  }
+  if (!feed) return;
+  const activeTag = normalizeHomeTag(document.getElementById("tagInput")?.value || "");
+  const activeName = (document.getElementById("spName")?.textContent || "").trim().toLowerCase();
+  let shown = 0;
+  Array.from(feed.children).forEach((node) => {
+    if (node.dataset && node.dataset.emptyMsg) {
+      node.remove();
+      return;
+    }
+    if (window.__liveFeedScope === "all") {
+      node.classList.remove("hidden");
+      shown++;
+      return;
+    }
+    const txt = (node.textContent || "").toLowerCase();
+    const matchTag = activeTag && txt.includes(activeTag.toLowerCase());
+    const matchName = activeName && activeName !== "-" && txt.includes(activeName);
+    const match = Boolean(matchTag || matchName);
+    node.classList.toggle("hidden", !match);
+    if (match) shown++;
+  });
+  if (window.__liveFeedScope === "player" && shown === 0) {
+    const p = document.createElement("p");
+    p.dataset.emptyMsg = "1";
+    p.className = "text-slate-500";
+    p.textContent = "No live battles recorded yet for this player.";
+    feed.appendChild(p);
+  }
+}
+
+const _origRenderForLiveFilter = render;
+render = function (...args) {
+  const out = _origRenderForLiveFilter.apply(this, args);
+  applyLiveFeedFilter();
+  return out;
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+  const sBtn = document.getElementById("settingsMenuBtn");
+  const sPanel = document.getElementById("settingsMenuPanel");
+  const sWrap = document.getElementById("settingsMenuWrap");
+
+  if (sBtn && sPanel) {
+    sBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      sPanel.classList.toggle("hidden");
+    });
+    document.addEventListener("click", (e) => {
+      if (sWrap && !sWrap.contains(e.target)) sPanel.classList.add("hidden");
+    });
+  }
+
+  document.getElementById("liveFilterAllBtn")?.addEventListener("click", () => {
+    window.__liveFeedScope = "all";
+    applyLiveFeedFilter();
+  });
+  document.getElementById("liveFilterPlayerBtn")?.addEventListener("click", () => {
+    window.__liveFeedScope = "player";
+    applyLiveFeedFilter();
+  });
+
+  const topForm = document.getElementById("searchForm");
+  if (topForm) {
+    topForm.addEventListener("submit", () => {
+      setDashControlsVisible(true);
+      if (typeof pollPaused !== "undefined") pollPaused = false;
+    }, true);
+  }
+
+  setDashControlsVisible(!window.__apexHomeMode);
+  if (window.__apexHomeMode && typeof pollPaused !== "undefined") {
+    pollPaused = true;
   }
 });
 
