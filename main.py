@@ -89,6 +89,67 @@ def compute_log_stats(logs: List[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
+def parse_log_timestamp(raw: Any) -> int:
+    if isinstance(raw, (int, float)):
+        v = int(raw)
+        return v // 1000 if v > 10_000_000_000 else v
+    s = str(raw or "").strip()
+    if not s:
+        return 0
+    if s.isdigit():
+        v = int(s)
+        return v // 1000 if v > 10_000_000_000 else v
+    if len(s) >= 15 and s[8] == "T" and s[:8].isdigit() and s[9:15].isdigit():
+        try:
+            dt = datetime.strptime(s[:15], "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc)
+            return int(dt.timestamp())
+        except Exception:
+            pass
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return int(dt.timestamp())
+    except Exception:
+        return 0
+
+
+def extract_latest_log_activity(
+    attack_logs: List[Dict[str, Any]],
+    defense_logs: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    def_ts, def_trophies = 0, None
+    for b in (defense_logs or []):
+        raw_t = b.get("creationTime") or b.get("battleTimestamp") or b.get("timestamp")
+        ts = parse_log_timestamp(raw_t)
+        if ts > def_ts:
+            def_ts = ts
+            def_trophies = b.get("trophies")
+
+    atk_ts, atk_trophies = 0, None
+    for b in (attack_logs or []):
+        raw_t = b.get("creationTime") or b.get("battleTimestamp") or b.get("timestamp")
+        ts = parse_log_timestamp(raw_t)
+        if ts > atk_ts:
+            atk_ts = ts
+            atk_trophies = b.get("trophies")
+
+    if def_ts >= atk_ts and def_ts > 0:
+        best_ts, best_type, best_trophies = def_ts, "defense", def_trophies
+    elif atk_ts > 0:
+        best_ts, best_type, best_trophies = atk_ts, "attack", atk_trophies
+    else:
+        best_ts, best_type, best_trophies = 0, None, None
+
+    return {
+        "lastActivityAt": best_ts,
+        "lastActivityType": best_type,
+        "lastActivityTrophies": best_trophies,
+        "lastDefenseAt": def_ts,
+        "lastDefenseTrophies": def_trophies,
+    }
+
+
 def diff_and_update_snapshot(group_key: str, members: List[Dict[str, Any]]) -> Dict[str, Any]:
     now = time.time()
     prev_state = SNAPSHOTS.get(group_key)
@@ -102,6 +163,7 @@ def diff_and_update_snapshot(group_key: str, members: List[Dict[str, Any]]) -> D
                     "defenses": m["defenses"],
                     "last_active": 0,
                     "last_delta": 0,
+                    "last_type": None,
                 }
                 for m in members
             },
@@ -122,6 +184,7 @@ def diff_and_update_snapshot(group_key: str, members: List[Dict[str, Any]]) -> D
                 "defenses": m["defenses"],
                 "last_active": 0,
                 "last_delta": 0,
+                "last_type": None,
             }
             continue
 
@@ -132,6 +195,7 @@ def diff_and_update_snapshot(group_key: str, members: List[Dict[str, Any]]) -> D
         if atk_diff > 0:
             old["last_active"] = now
             old["last_delta"] = trophy_diff
+            old["last_type"] = "attack"
             ev = {
                 "type": "attack",
                 "tag": tag,
@@ -150,6 +214,7 @@ def diff_and_update_snapshot(group_key: str, members: List[Dict[str, Any]]) -> D
         elif def_diff > 0:
             old["last_active"] = now
             old["last_delta"] = trophy_diff
+            old["last_type"] = "defense"
             ev = {
                 "type": "defense",
                 "tag": tag,
@@ -506,19 +571,49 @@ async def get_ranked_roster(player_tag: str):
             "defenses": len(defense_logs),
             "offense": sum(b.get("trophies", 0) for b in attack_logs),
             "defense": sum(b.get("trophies", 0) for b in defense_logs),
+            **extract_latest_log_activity(attack_logs, defense_logs),
         }
 
         enriched = []
         target_obj = None
         for idx, m in enumerate(normalized_members, start=1):
             st = snap["members"][m["tag"]]
-            is_live = (now - st["last_active"]) < 600 if st["last_active"] else False
+            cur_c = CUR_LOGS_CACHE.get(f"{group_key}_{m['tag']}") or {}
+            snap_ts = int(st["last_active"]) if st["last_active"] else 0
+            log_ts = int(cur_c.get("lastActivityAt") or 0)
+            lb = st.get("last_battle") or {}
+
+            if snap_ts >= log_ts and snap_ts > 0:
+                act_ts = snap_ts
+                act_type = st.get("last_type") or lb.get("type")
+                act_trophies = lb.get("battleTrophies") if lb.get("battleTrophies") is not None else st["last_delta"]
+            elif log_ts > 0:
+                act_ts = log_ts
+                act_type = cur_c.get("lastActivityType")
+                act_trophies = cur_c.get("lastActivityTrophies")
+            else:
+                act_ts = 0
+                act_type = None
+                act_trophies = None
+
+            def_ts = int(cur_c.get("lastDefenseAt") or 0)
+            def_trophies = cur_c.get("lastDefenseTrophies")
+            if act_type == "defense" and act_ts > def_ts:
+                def_ts = act_ts
+                def_trophies = act_trophies
+
+            is_live = (now - act_ts) < 600 if act_ts else False
             remaining_atk = max(0, cap - m["attacks"])
             row = {
                 **m,
                 "rank": idx,
                 "isLive": is_live,
-                "lastActive": int(st["last_active"]),
+                "lastActive": act_ts,
+                "lastActivityAt": act_ts,
+                "lastActivityType": act_type,
+                "lastActivityTrophies": act_trophies,
+                "lastDefenseAt": def_ts,
+                "lastDefenseTrophies": def_trophies,
                 "lastDelta": st["last_delta"],
                 "lastBattle": st.get("last_battle"),
                 "remainingAttacks": remaining_atk,
@@ -609,13 +704,21 @@ async def get_roster_analytics(player_tag: str):
             # 1. Current season exact offense & defense trophies (cached by attack/defense counts)
             cur_key = f"{group_key}_{tag}"
             cur_cached = CUR_LOGS_CACHE.get(cur_key)
-            if cur_cached and cur_cached["attacks"] == atk_cnt and cur_cached["defenses"] == def_cnt:
+            latest_act = {
+                "lastActivityAt": 0,
+                "lastActivityType": None,
+                "lastActivityTrophies": None,
+                "lastDefenseAt": 0,
+                "lastDefenseTrophies": None,
+            }
+            if cur_cached and cur_cached["attacks"] == atk_cnt and cur_cached["defenses"] == def_cnt and "lastDefenseAt" in cur_cached:
                 offense = cur_cached["offense"]
                 defense = cur_cached["defense"]
+                latest_act = {k: cur_cached.get(k) for k in latest_act}
             elif atk_cnt == 0 and def_cnt == 0:
                 offense = 0
                 defense = 0
-                CUR_LOGS_CACHE[cur_key] = {"attacks": 0, "defenses": 0, "offense": 0, "defense": 0}
+                CUR_LOGS_CACHE[cur_key] = {"attacks": 0, "defenses": 0, "offense": 0, "defense": 0, **latest_act}
             else:
                 offense, defense = 0, 0
                 async with sem:
@@ -627,13 +730,17 @@ async def get_roster_analytics(player_tag: str):
                         )
                         if r.status_code == 200:
                             gd = r.json()
-                            offense = sum(b.get("trophies", 0) for b in (gd.get("attackLogs") or []))
-                            defense = sum(b.get("trophies", 0) for b in (gd.get("defenseLogs") or []))
+                            a_logs = gd.get("attackLogs") or []
+                            d_logs = gd.get("defenseLogs") or []
+                            offense = sum(b.get("trophies", 0) for b in a_logs)
+                            defense = sum(b.get("trophies", 0) for b in d_logs)
+                            latest_act = extract_latest_log_activity(a_logs, d_logs)
                             CUR_LOGS_CACHE[cur_key] = {
                                 "attacks": atk_cnt,
                                 "defenses": def_cnt,
                                 "offense": offense,
                                 "defense": defense,
+                                **latest_act,
                             }
                     except Exception:
                         pass
@@ -680,6 +787,7 @@ async def get_roster_analytics(player_tag: str):
                 "prevAtkAvg": prev_info["prevAtkAvg"],
                 "prevDefAvg": prev_info["prevDefAvg"],
                 "prevTotal": prev_info["prevTotal"],
+                **latest_act,
             }
 
         results = await asyncio.gather(*(fetch_member_stats(m) for m in raw_members))
